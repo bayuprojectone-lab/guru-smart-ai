@@ -113,7 +113,9 @@ function safeOrigin(request, env) {
   const allowed = configured.length ? configured : [
     "https://guru-smart-ai.bayuprojectone.workers.dev",
     "https://bayuprojectone-lab.github.io",
-    "https://ecosportokutimur-blip.github.io"
+    "https://ecosportokutimur-blip.github.io",
+    "https://guru-smart-ai.web.id",
+    "https://www.guru-smart-ai.web.id"
   ];
   return allowed.includes(origin) ? origin : "null";
 }
