@@ -1,9 +1,9 @@
-/* GURU SMART AI PRO — Google Drive pribadi per akun guru. Backup otomatis + manual. Pemulihan dari Drive AKTIF & setara dengan restore JSON: validasi daftar tabel, snapshot pengaman, cek RLS, impor via gsImportTable (remap ID activity_records), lalu ringkasan gsShowImportSummary. File lampiran tetap dipulihkan sebagai fase tambahan khusus Drive. */
+/* GURU SMART AI PRO — Google Drive pribadi per akun guru. Backup otomatis + manual. Pemulihan dari Drive AKTIF & setara dengan restore JSON: validasi daftar tabel, snapshot pengaman, cek RLS, impor via gsImportTable (remap ID activity_records), lalu ringkasan gsShowImportSummary. File lampiran tetap berada di Drive pribadi pengguna. */
 (function(){
  'use strict';
  if(window.__GS_DRIVE_MODULE__)return;window.__GS_DRIVE_MODULE__=true;
  if(window.__BUZZER_MODE__)return;
- var API=(window.GURU_SMART_D1_API_URL||'https://bayuprojectone.guru-smart-ai-pro.workers.dev').replace(/\/+$/,'');
+ var API=(window.GURU_SMART_D1_API_URL||'https://guru-smart-ai.bayuprojectone.workers.dev').replace(/\/+$/,'');
  var state={connected:false,email:'',busy:false,last:'Belum ada backup'};
  function el(id){return document.getElementById(id)}
  function toast(msg,type){if(typeof window.showToast==='function')window.showToast(msg,type||'info');else console.log('[GURU SMART DRIVE]',msg)}
@@ -219,38 +219,14 @@
     var importPct=12+Math.round(((i+1)/Math.max(names.length,1))*58);
     window.gsRestoreProgress(importPct,'Mengimpor tabel '+(i+1)+' dari '+names.length+'...',t+' • '+doneRows+' dari '+totalRows+' baris telah diproses.');
    }
-   /* Fase tambahan khusus Google Drive: pulihkan file lampiran dari Storage.
-      Tidak menimpa file aktif yang sudah ada di Supabase Storage. */
+   /* Pilihan A: file lampiran tetap berada di Google Drive pribadi.
+      Restore data mengembalikan URL Drive dari snapshot; tidak mengunggah
+      ulang file ke Supabase Storage. */
    if(files.length){
-    window.gsRestoreProgress(72,'Memulihkan file lampiran...','0 dari '+files.length+' file');
-    window.__GS_DRIVE_SYNCING__=true;
-    try{
-     for(var fi=0;fi<files.length;fi++){
-      var f=files[fi];
-      var fpct=72+Math.round(((fi+1)/Math.max(files.length,1))*18);
-      window.gsRestoreProgress(fpct,'Memulihkan file lampiran...',(fi+1)+'/'+files.length+' '+(f.name||f.path||''));
-      if(!f||!f.id||!f.bucket||!f.path||String(f.path).split('/').some(function(part){return part==='..'||part==='.';})){summary.errors.push('Metadata file lampiran tidak valid.');continue;}
-      try{
-       var existing=await sb.storage.from(f.bucket).download(f.path);
-       if(existing&&!existing.error){summary.filesSkipped++;continue;}
-       var fr=await fetch(API+'/api/drive/storage-file?id='+encodeURIComponent(f.id),{headers:{Authorization:'Bearer '+sess.access_token}});
-       if(!fr.ok)throw new Error('Gagal mengunduh dari Drive ('+fr.status+').');
-       var blob=await fr.blob();
-       var up=await sb.storage.from(f.bucket).upload(f.path,blob,{upsert:false,contentType:f.mimeType||blob.type||'application/octet-stream'});
-       if(up&&up.error){if(/already exists|duplicate|already_exists/i.test(up.error.message||'')){summary.filesSkipped++;continue;}throw new Error(up.error.message);}
-       summary.files++;
-      }catch(fileErr){summary.errors.push((f.path||f.name||'File')+': '+fileErr.message);}
-     }
-    }finally{window.__GS_DRIVE_SYNCING__=false;}
+    summary.files=files.length;
+    summary.filesSkipped=0;
+    window.gsRestoreProgress(90,'Lampiran Google Drive siap','File tetap berada di Drive akun Anda ('+files.length+' file).');
    }
-   var verify=[];
-   for(var v=0;v<names.length;v++){try{var c=await sb.from(names[v]).select('id',{count:'exact',head:true}).eq('user_id',currentUser.id);verify.push({t:names[v],count:(c&&c.count!=null)?c.count:'-'});}catch(ev){verify.push({t:names[v],count:'-'});}}
-   window.gsRestoreProgress(93,'Memeriksa hasil restore...','Memastikan tabel data selesai diproses.');
-   var anyRls=false,anyBlind=0,anyRemap=0;
-   for(var rr=0;rr<results.length;rr++){if(results[rr].rls&&results[rr].fail>0)anyRls=true;anyBlind+=results[rr].blind||0;anyRemap+=results[rr].remapped||0;}
-   var metaInfo='GURU SMART • Google Drive • '+(state.email||'Akun Google')+(result.truncated?' • (sebagian tabel dibaca per tabel)':'');
-   window.gsRestoreProgress(100,'Pemulihan selesai','Restore selesai diproses. Menampilkan ringkasan hasil...');
-   window.gsShowImportSummary(results,verify,importedTotal,failTables,metaInfo,anyRls,anyBlind,anyRemap);
    try{gsAudit(failTables===0&&anyBlind===0?'RESTORE_DRIVE_SUCCESS':'RESTORE_DRIVE_PARTIAL','backup','google-drive',importedTotal+' berhasil; '+failTables+' tabel bermasalah; '+anyBlind+' tidak terbaca; '+summary.files+' file; '+summary.filesSkipped+' dilewati');}catch(eA){}
    if(summary.files||summary.filesSkipped)toast('File lampiran: '+summary.files+' dipulihkan, '+summary.filesSkipped+' dilewati.'+(summary.errors.length?' Beberapa kendala lihat ringkasan.':''),'info');
    if(failTables===0&&anyBlind>0)toast('Data tersimpan tetapi '+anyBlind+' baris TIDAK TERBACA — lihat panduan di ringkasan restore.','error');
@@ -266,7 +242,38 @@
  }
 
  function applyFilters(rows,filters){return (rows||[]).filter(function(row){return (filters||[]).every(function(f){var a=row&&row[f.column],b=f.value;switch(f.op){case'eq':return String(a??'')===String(b??'');case'neq':return String(a??'')!==String(b??'');case'in':return Array.isArray(b)&&b.some(function(x){return String(x)===String(a);});case'is':return b===null?a==null:a===b;case'gt':return a>b;case'gte':return a>=b;case'lt':return a<b;case'lte':return a<=b;case'like':case'ilike':return new RegExp('^'+String(b).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/%/g,'.*').replace(/_/g,'.')+'$',f.op==='ilike'?'i':'').test(String(a??''));default:return true;}});});}
- function installStorageBackup(){if(!window.sb||!sb.storage||!sb.storage.from||sb.storage.from.__gsDriveWrapped)return false;var original=sb.storage.from.bind(sb.storage);var wrapped=function(bucket){var api=original(bucket);if(!api||!api.upload)return api;var up=api.upload.bind(api);api.upload=function(path,file,options){var p=up(path,file,options);return Promise.resolve(p).then(function(result){if(!result||!result.error){if(state.connected&&file&&typeof file.size==='number'){var form=new FormData();form.append('bucket',bucket);form.append('path',path);form.append('file',file,String(path).split('/').pop()||'file');var sess=session();sess.then(function(s){if(s)fetch(API+'/api/drive/file-backup',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:form}).then(function(r){if(!r.ok)console.warn('[GURU DRIVE] Backup file storage gagal:',r.status);}).catch(function(e){console.warn('[GURU DRIVE] Backup file storage:',e.message);});});}}return result;});};return api;};wrapped.__gsDriveWrapped=true;sb.storage.from=wrapped;return true;}
+ /* PILIHAN A: upload file baru langsung ke Google Drive pribadi pengguna.
+    Supabase Storage tidak lagi menerima upload file baru dari aplikasi. */
+ function installStorageBackup(){
+  if(!window.sb||!sb.storage||!sb.storage.from||sb.storage.from.__gsDriveWrapped)return false;
+  var original=sb.storage.from.bind(sb.storage),urls=Object.create(null);
+  var wrapped=function(bucket){
+   var api=original(bucket);if(!api||!api.upload)return api;
+   /* Foto guru adalah pengecualian: bucket teacher-photos tetap memakai
+      Supabase Storage sesuai keputusan pengguna. Semua bucket/file lainnya
+      (termasuk avatars, logo, tanda tangan, stempel, foto siswa dan lampiran)
+      diarahkan langsung ke Google Drive akun masing-masing. */
+   if(String(bucket||'').toLowerCase()==='teacher-photos')return api;
+   api.upload=async function(path,file,options){
+    try{
+     if(!file||typeof file.size!=='number')throw new Error('File upload tidak valid.');
+     var sess=await session();if(!sess)throw new Error('Silakan login ulang.');
+     var form=new FormData();form.append('bucket',String(bucket||'Dokumen Pembelajaran'));form.append('path',String(path||file.name||'file'));form.append('file',file,String(path||file.name||'file').split('/').pop()||'file');
+     var r=await fetch(API+'/api/drive/storage-upload',{method:'POST',headers:{Authorization:'Bearer '+sess.access_token},body:form});
+     var j=await r.json().catch(function(){return{};});
+     if(!r.ok||!j.ok)throw new Error(j.error||('Upload Google Drive gagal ('+r.status+').'));
+     urls[String(bucket)+'|'+String(path)]=j.url;
+     return {data:{path:String(path),fullPath:String(path),id:j.file_id},error:null};
+    }catch(e){return {data:null,error:{message:e&&e.message||String(e),name:'GoogleDriveUploadError',statusCode:400}};}
+   };
+   if(typeof api.getPublicUrl==='function'){
+    var getPublicUrl=api.getPublicUrl.bind(api);
+    api.getPublicUrl=function(path,opts){var u=urls[String(bucket)+'|'+String(path)];return u?{data:{publicUrl:u}}:getPublicUrl(path,opts);};
+   }
+   return api;
+  };
+  wrapped.__gsDriveWrapped=true;sb.storage.from=wrapped;return true;
+ }
  async function boot(){var tries=0;while(tries++<30){if(window.sb&&sb.auth)break;await new Promise(function(r){setTimeout(r,500);});}if(!window.sb||!sb.auth)return;var sess=await session().catch(function(){return null;});if(!sess)return;if(el('gsDriveWidget'))render();setInterval(flushQueue,30000);setInterval(function(){try{if(el('gsDriveWidget')&&!el('gsDriveBadge')&&!window.__gsDriveProgressActive)render();}catch(e){}},2000);var timer=setInterval(function(){if(installQueryBackup())clearInterval(timer);},500);var t3=setInterval(function(){if(installStorageBackup())clearInterval(t3);},500);try{sb.auth.onAuthStateChange(function(event,sessionNow){if(event==='SIGNED_OUT'){state.connected=false;var st=el('gsDriveStatus');if(st)st.textContent='Silakan login untuk menghubungkan Google Drive.';}else if(sessionNow&&['SIGNED_IN','TOKEN_REFRESHED'].includes(event)){if(el('gsDriveWidget'))render();else updateStatus();}});}catch(e){}}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
