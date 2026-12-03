@@ -338,46 +338,133 @@ async function driveBatchDownload(access, ids) {
   }
   return out;
 }
-async function driveRestore(request,env,user){try{const auth=await driveToken(user.id,env);let folders={};try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){folders={};}const tblParam=String(new URL(request.url).searchParams.get('table')||'').trim();const out={tables:{},restored_at:new Date().toISOString(),truncated:false};let sr=0;
- /* v41: folders_json bukan lagi dianggap sebagai sumber kebenaran tunggal.
-    Backup Database dapat berisi subfolder tabel (subjects, schedules, piket, dst.)
-    dan file JSON di dalam subfolder tersebut. Pemulihan sekarang membaca struktur
-    folder aktual terlebih dahulu, tanpa menghapus atau memindahkan apa pun. */
- const tableFolders=[];
- const seenTableIds=new Set();
- const addTableFolder=(name,id)=>{name=String(name||'').trim();id=String(id||'').trim();if(!name||!id||seenTableIds.has(id))return;seenTableIds.add(id);tableFolders.push({table:name,folder:id});};
- for(const key of Object.keys(folders)){if(key.indexOf('storage__')===0||key.indexOf('category__')===0)continue;addTableFolder(key,folders[key]);}
- const categoryKeys=Object.keys(folders).filter(k=>k.indexOf('category__')===0);
- const discoverCategoryTables=async (keys,onlyName)=>{
-   for(const key of keys){
-     if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}
-     const parent=folders[key];if(!parent)continue;sr++;
-     const q="'"+String(parent).replace(/'/g,"\\'")+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false";
-     const u='files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType)';
-     const ls=await driveApi(auth.access,u);
-     for(const f of (ls.files||[])){
-       const name=String(f.name||'').trim();
-       if(!name)continue;
-       if(onlyName && name!==onlyName)continue;
-       addTableFolder(name,f.id);
-     }
-     if(onlyName && tableFolders.some(x=>x.table===onlyName))break;
+async function driveRestore(request,env,user){
+ try{
+  const auth=await driveToken(user.id,env);
+  let folders={};try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){folders={};}
+  const tblParam=String(new URL(request.url).searchParams.get('table')||'').trim();
+  const out={tables:{},restored_at:new Date().toISOString(),truncated:false};
+  let sr=0;
+  const tableFolders=[];const seenTableIds=new Set();const seenFolders=new Set();
+  const addTableFolder=(name,id)=>{name=String(name||'').trim();id=String(id||'').trim();if(!name||!id||seenTableIds.has(id))return;seenTableIds.add(id);tableFolders.push({table:name,folder:id});};
+  const driveList=async q=>{if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;return {files:[]};}sr++;return driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,createdTime,appProperties)');};
+
+  /* v42: jangan mengandalkan folders_json sebagai sumber kebenaran.
+     Backup lama dapat memiliki struktur nyata:
+       GURU SMART AI / Backup Database / subjects / *.json
+     atau file JSON langsung di Backup Database. Kita temukan folder aktual
+     secara rekursif dan tetap read-only: tidak ada delete/move. */
+  const roots=[];
+  if(auth.row.root_folder_id) roots.push({id:auth.row.root_folder_id,name:'GURU SMART AI'});
+  for(const k of Object.keys(folders)) if(k.indexOf('category__')===0 && folders[k]) roots.push({id:folders[k],name:k.slice(10)});
+  const rootSeen=new Set();
+  const queue=roots.filter(x=>{if(rootSeen.has(x.id))return false;rootSeen.add(x.id);return true;});
+  const folderInfo=new Map();
+  let qi=0;
+  while(qi<queue.length && qi<300){
+   const cur=queue[qi++];if(seenFolders.has(cur.id))continue;seenFolders.add(cur.id);folderInfo.set(cur.id,cur.name);
+   if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}
+   const ls=await driveList("'"+String(cur.id).replace(/'/g,"\\'")+"' in parents and trashed=false");
+   for(const f of (ls.files||[])){
+    if(f.mimeType==='application/vnd.google-apps.folder') queue.push({id:f.id,name:f.name});
    }
- };
- if(tblParam){
-   if(!tableFolders.some(x=>x.table===tblParam))await discoverCategoryTables(categoryKeys,tblParam);
-   const exact=tableFolders.find(x=>x.table===tblParam);
-   if(!exact)return response({tables:{[tblParam]:[]},restored_at:out.restored_at,truncated:out.truncated,not_found:true},200,safeOrigin(request,env));
-   tableFolders.splice(0,tableFolders.length,exact);
- }else{
-   /* Jangan return di sini: setelah menemukan folder tabel, proses WAJIB lanjut
-      ke listing file JSON dan replay event. */
-   await discoverCategoryTables(categoryKeys);
- }
- const perTable=[];for(const tf of tableFolders){let pageToken='',files=[];for(let page=0;page<10;page++){if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}sr++;const q="'"+tf.folder+"' in parents and trashed=false";const u='files?q='+encodeURIComponent(q)+'&orderBy=createdTime&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');const list=await driveApi(auth.access,u);files=files.concat(list.files||[]);pageToken=list.nextPageToken||'';if(!pageToken)break;}files.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||'')));perTable.push({table:tf.table,files:files});}
-const replayEvent=(ev,rows)=>{const op=ev.operation;const d=ev.record_data;const arr=Array.isArray(d)?d:(d?[d]:[]);if(op==='snapshot')return Array.isArray(d)?d:[];if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>{const v=row&&row[fl.column];return fl.op==='eq'?String(v??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(v)):true;});if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));return rows;};
-for(const tf of perTable){const files=tf.files;let rows=[];for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;break;}const group=files.slice(i,i+DRIVE_BATCH_SIZE);sr++;let events=null;try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}catch(eB){console.warn('Batch Drive gagal, fallback per file:',eB);events=[];for(const f of group){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;events.push(null);continue;}sr++;try{events.push(await driveApi(auth.access,'files/'+f.id+'?alt=media'));}catch(eF){console.warn('Skip backup file',f.id,eF);events.push(null);}}}for(let g=0;g<group.length;g++){const ev=events&&events[g];if(!ev||ev.error){console.warn('Skip backup file',group[g].id,ev&&ev.error?ev.error.message:'bagian batch kosong');continue;}try{rows=replayEvent(ev,rows)||rows;}catch(e){console.warn('Skip backup file',group[g].id,e);}}}out.tables[tf.table]=rows;}return response(out,200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
-async function driveStorageList(request,env,user){try{const auth=await driveToken(user.id,env);const folders=JSON.parse(auth.row.folders_json||'{}');const items=[];for(const key of Object.keys(folders)){if(key.indexOf('storage__')!==0)continue;const bucket=key.slice(9),folder=folders[key];const q="'"+folder+"' in parents and trashed=false";const list=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType,appProperties)');(list.files||[]).forEach(f=>{if(f.appProperties&&f.appProperties.gsOwner===user.id)items.push({id:f.id,name:f.name,mimeType:f.mimeType,bucket:f.appProperties.gsBucket||bucket,path:f.appProperties.gsPath||f.name});});}return response({files:items},200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
+  }
+  const allFolders=[...folderInfo.entries()].map(([id,name])=>({id,name}));
+  const backupDb=allFolders.find(x=>String(x.name).trim().toLowerCase()==='backup database');
+  const isLikelyTable=name=>{
+    const n=String(name||'').trim();
+    return !!n && n.toLowerCase()!=='backup database' && n.toLowerCase()!=='guru smart ai';
+  };
+  if(backupDb){
+    const direct=await driveList("'"+backupDb.id+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    for(const f of (direct.files||[])) if(isLikelyTable(f.name)) addTableFolder(f.name,f.id);
+  }
+  /* folders_json lama tetap dipakai sebagai tambahan, bukan sumber tunggal. */
+  for(const key of Object.keys(folders)){
+    if(key.indexOf('storage__')===0||key.indexOf('category__')===0)continue;
+    addTableFolder(key,folders[key]);
+  }
+  if(tblParam){
+    let exact=tableFolders.find(x=>x.table===tblParam);
+    if(!exact && backupDb){
+      const q="'"+backupDb.id+"' in parents and mimeType='application/vnd.google-apps.folder' and name='"+String(tblParam).replace(/'/g,"\\'")+"' and trashed=false";
+      const ls=await driveList(q);if(ls.files&&ls.files[0]){addTableFolder(tblParam,ls.files[0].id);exact=tableFolders.find(x=>x.table===tblParam);}
+    }
+    if(!exact)return response({tables:{[tblParam]:[]},restored_at:out.restored_at,truncated:out.truncated,not_found:true},200,safeOrigin(request,env));
+    tableFolders.splice(0,tableFolders.length,exact);
+  }
+  /* Jika tidak ada subfolder tabel, baca file JSON langsung di Backup Database. */
+  const directBackupFiles=[];
+  if(backupDb && !tblParam){
+    const ls=await driveList("'"+backupDb.id+"' in parents and mimeType!='application/vnd.google-apps.folder' and trashed=false");
+    for(const f of (ls.files||[])) directBackupFiles.push(f);
+  }
+  const perTable=[];
+  for(const tf of tableFolders){
+    let pageToken='',files=[];
+    for(let page=0;page<10;page++){
+      if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}sr++;
+      const q="'"+tf.folder+"' in parents and trashed=false";
+      const u='files?q='+encodeURIComponent(q)+'&orderBy=createdTime&pageSize=1000&fields=nextPageToken,files(id,name,createdTime,mimeType)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
+      const list=await driveApi(auth.access,u);files=files.concat(list.files||[]);pageToken=list.nextPageToken||'';if(!pageToken)break;
+    }
+    files=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
+    files.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||'')));
+    perTable.push({table:tf.table,files});
+  }
+  if(directBackupFiles.length) perTable.push({table:'__direct_backup__',files:directBackupFiles});
+  const replayEvent=(ev,rows)=>{
+    if(ev&&ev.table&&String(ev.table).trim() && (!rows.__tableName)){}
+    const op=ev&&ev.operation,d=ev&&ev.record_data,arr=Array.isArray(d)?d:(d?[d]:[]);
+    if(op==='snapshot')return Array.isArray(d)?d:[];
+    if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}
+    if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>{const v=row&&row[fl.column];return fl.op==='eq'?String(v??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(v)):true;});if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
+    if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
+    return rows;
+  };
+  for(const tf of perTable){
+    const files=tf.files;let rows=[];
+    for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){
+      if(sr>=DRIVE_SR_LIMIT){out.truncated=true;break;}
+      const group=files.slice(i,i+DRIVE_BATCH_SIZE);sr++;let events=null;
+      try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}
+      catch(eB){events=[];for(const f of group){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;events.push(null);continue;}sr++;try{events.push(await driveApi(auth.access,'files/'+f.id+'?alt=media'));}catch(eF){console.warn('Skip backup file',f.id,eF);events.push(null);}}}
+      for(let g=0;g<group.length;g++){
+        const ev=events&&events[g];if(!ev||ev.error)continue;
+        try{
+          const target=String(tf.table||'');
+          if(target==='__direct_backup__'){
+            const name=String(ev.table||group[g].name||'').trim();
+            if(!name)continue;
+            if(!out.tables[name])out.tables[name]=[];
+            out.tables[name]=replayEvent(ev,out.tables[name])||out.tables[name];
+          }else rows=replayEvent(ev,rows)||rows;
+        }catch(e){console.warn('Skip backup file',group[g].id,e);}
+      }
+    }
+    if(tf.table!=='__direct_backup__')out.tables[tf.table]=rows;
+  }
+  return response(out,200,safeOrigin(request,env));
+ }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
+}
+async function driveStorageList(request,env,user){
+ try{
+  const auth=await driveToken(user.id,env);let roots=[];
+  if(auth.row.root_folder_id)roots.push(auth.row.root_folder_id);
+  let folders={};try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){}
+  for(const k of Object.keys(folders))if(k.indexOf('category__')===0&&folders[k])roots.push(folders[k]);
+  const seen=new Set(),queue=[...new Set(roots)],items=[];let scans=0;
+  while(queue.length&&scans<300){const parent=queue.shift();if(seen.has(parent))continue;seen.add(parent);scans++;
+   const q="'"+String(parent).replace(/'/g,"\\'")+"' in parents and trashed=false";
+   const list=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType,parents,appProperties)');
+   for(const f of (list.files||[])){
+    if(f.mimeType==='application/vnd.google-apps.folder'){queue.push(f.id);continue;}
+    if(f.appProperties&&f.appProperties.gsOwner===user.id)items.push({id:f.id,name:f.name,mimeType:f.mimeType,bucket:f.appProperties.gsBucket||'Dokumen Pembelajaran',path:f.appProperties.gsPath||f.name});
+   }
+  }
+  return response({files:items,truncated:queue.length>0},200,safeOrigin(request,env));
+ }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
+}
 async function driveStorageFile(request,env,user){try{const auth=await driveToken(user.id,env);const id=new URL(request.url).searchParams.get('id');if(!id)return response({error:'ID file diperlukan.'},400,safeOrigin(request,env));const meta=await driveApi(auth.access,'files/'+encodeURIComponent(id)+'?fields=id,parents,mimeType,appProperties');const folders=JSON.parse(auth.row.folders_json||'{}');const allowed=Object.keys(folders).filter(k=>k.indexOf('storage__')===0).map(k=>folders[k]);if(!meta.parents||!meta.parents.some(p=>allowed.includes(p))||!meta.appProperties||meta.appProperties.gsOwner!==user.id)return response({error:'File bukan milik akun ini.'},403,safeOrigin(request,env));const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+auth.access}});if(!r.ok)return response({error:'File Drive tidak dapat dibaca.'},502,safeOrigin(request,env));return new Response(r.body,{status:200,headers:{'content-type':meta.mimeType||'application/octet-stream','cache-control':'no-store','access-control-allow-origin':safeOrigin(request,env),'access-control-allow-headers':'Authorization, Content-Type','content-disposition':'attachment'}});}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 async function driveStatus(request,env,user){const r=await env.DB.prepare('SELECT connected_email,root_folder_id,connected_at FROM drive_connections WHERE user_id=?').bind(user.id).first();const logs=await env.DB.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS last_backup FROM drive_backup_log WHERE user_id=? AND status=\'ok\'').bind(user.id).first();return response({connected:!!r,email:r&&r.connected_email||null,folder_id:r&&r.root_folder_id||null,connected_at:r&&r.connected_at||null,backup_count:logs&&logs.total||0,last_backup:logs&&logs.last_backup||null},200,safeOrigin(request,env));}
 
