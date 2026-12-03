@@ -175,21 +175,6 @@
    /* Validasi struktur baris seperti restore JSON. */
    var totalRows=0;
    names.forEach(function(t){if(!Array.isArray(tables[t]))throw new Error('Struktur tabel tidak valid: '+t);tables[t].forEach(function(row,idx){if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('Baris tidak valid pada '+t+' nomor '+(idx+1));});totalRows+=tables[t].length;});
-   /* Pengguna dapat memilih tabel tertentu, bukan selalu memulihkan semuanya. */
-   if(names.length){
-    var tableLabels={teachers:'Data Guru',students:'Data Siswa',classes:'Data Kelas',attendance:'Absensi',grades:'Nilai',school_profile:'Profil Sekolah',subjects:'Mata Pelajaran',schedules:'Jadwal',assignments:'Tugas',materi:'Materi',activity_attendance:'Kegiatan',activity_records:'Detail Kegiatan'};
-    var menu=names.map(function(t,i){return (i+1)+'. '+(tableLabels[t]||t)+' ('+tables[t].length+' baris)';}).join('\\n');
-    var choice=window.prompt('PILIH DATA BACKUP YANG AKAN DIPULIHKAN\\n\\n'+menu+'\\n\\nMasukkan nomor dipisahkan koma, atau ketik SEMUA untuk seluruh data.\\nContoh: 1,2,4', 'SEMUA');
-    if(choice===null){toast('Pemulihan dibatalkan; data aplikasi tidak diubah.','info');return;}
-    choice=String(choice).trim();
-    if(choice.toLowerCase()!=='semua'&&choice.toLowerCase()!=='all'){
-     var selected=choice.split(',').map(function(x){return parseInt(x.trim(),10);}).filter(function(n){return Number.isInteger(n)&&n>=1&&n<=names.length;});
-     selected=Array.from(new Set(selected));
-     if(!selected.length){toast('Pilihan tidak valid. Tidak ada data yang dipulihkan.','warning');return;}
-     names=names.filter(function(t,i){return selected.indexOf(i+1)>=0;});
-     totalRows=names.reduce(function(sum,t){return sum+tables[t].length;},0);
-    }
-   }
    if(totalRows===0&&files.length===0){gpFinish(false,'Tidak ada data backup');toast('Tidak ditemukan data tabel atau file lampiran pada Google Drive. Data aplikasi tidak diubah.','warning');return;}
    gpHide(true);
    var tableSummary=names.map(function(t){return t+': '+tables[t].length;}).join('\n');
