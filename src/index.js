@@ -343,17 +343,20 @@ async function driveRestore(request,env,user){
     const auth=await driveToken(user.id,env);
     let folders={};
     try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){folders={};}
-    const tblParam=new URL(request.url).searchParams.get('table');
-    const out={tables:{},restored_at:new Date().toISOString(),truncated:false};
-    let sr=0;
+    const url=new URL(request.url);
+    const tblParam=(url.searchParams.get('table')||'').trim();
+    const out={tables:{},restored_at:new Date().toISOString(),truncated:false,diagnostic:{backup_folder_found:false,table_folders:0,json_files:0}};
+    let listCalls=0;
+    const MAX_LIST_CALLS=14;
+    const MAX_DEPTH=3;
 
     const listChildren=async(parentId,extra='')=>{
       let all=[],pageToken='';
       for(let page=0;page<10;page++){
-        if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}
-        sr++;
-        const q="'"+parentId+"' in parents and trashed=false"+(extra?" and "+extra:'');
-        const u='files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,createdTime)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
+        if(listCalls>=MAX_LIST_CALLS){out.truncated=true;break;}
+        listCalls++;
+        const q="'"+String(parentId).replace(/'/g,"\\'")+"' in parents and trashed=false"+(extra?" and "+extra:'');
+        const u='files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,createdTime,parents)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
         const ls=await driveApi(auth.access,u);
         all=all.concat(ls.files||[]);
         pageToken=ls.nextPageToken||'';
@@ -363,91 +366,124 @@ async function driveRestore(request,env,user){
     };
 
     const findFolderByName=async(name,parentId)=>{
+      if(!parentId||listCalls>=MAX_LIST_CALLS){out.truncated=true;return null;}
+      listCalls++;
       const safe=String(name).replace(/'/g,"\\'");
-      const q="name='"+safe+"' and mimeType='application/vnd.google-apps.folder' and trashed=false"+(parentId?" and '"+parentId+"' in parents":'');
-      if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;return null;}
-      sr++;
+      const q="name='"+safe+"' and mimeType='application/vnd.google-apps.folder' and trashed=false and '"+String(parentId).replace(/'/g,"\\'")+"' in parents";
       const ls=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=100&fields=files(id,name,mimeType)');
       return (ls.files||[])[0]||null;
     };
 
-    // 1) Prefer folders recorded in D1, but do not trust them as the only source.
-    let tableFolders=Object.keys(folders)
-      .filter(k=>k.indexOf('storage__')!==0&&k.indexOf('category__')!==0)
-      .map(k=>({table:k,folder:folders[k]}));
+    const isJsonFile=f=>f && f.mimeType!=='application/vnd.google-apps.folder' && (/\.json$/i.test(String(f.name||'')) || String(f.mimeType||'').toLowerCase().includes('json'));
 
-    // 2) Locate the actual Backup Database folder. This fixes old OAuth/folders_json
-    //    metadata that no longer contains the table-folder IDs.
-    let backupFolderId=folders['category__Backup Database']||null;
-    if(!backupFolderId){
-      const root=auth.row.root_folder_id||null;
-      if(root){
-        const bf=await findFolderByName('Backup Database',root);
-        backupFolderId=bf&&bf.id||null;
-      }
+    // Discover the real Backup Database folder first. Do not trust stale folders_json IDs.
+    let backupFolderId=null;
+    const root=auth.row.root_folder_id||null;
+    if(root){
+      const bf=await findFolderByName('Backup Database',root);
+      if(bf)backupFolderId=bf.id;
     }
+    if(!backupFolderId && folders['category__Backup Database']){
+      // Legacy fallback: only use the saved ID if the actual folder is no longer discoverable.
+      backupFolderId=folders['category__Backup Database'];
+    }
+    out.diagnostic.backup_folder_found=!!backupFolderId;
 
-    // 3) Discover table folders directly inside Backup Database.
-    if(backupFolderId){
-      const children=await listChildren(backupFolderId,"mimeType='application/vnd.google-apps.folder'");
+    const tableFolders=[];
+    const directFiles=[];
+    const seenFolders=new Set();
+    const seenFiles=new Set();
+
+    // Walk the Backup Database tree. This supports both:
+    // Backup Database/table/file.json and Backup Database/table/subfolder/file.json.
+    const walk=async(parentId,depth)=>{
+      if(!parentId||depth>MAX_DEPTH||seenFolders.has(parentId))return;
+      seenFolders.add(parentId);
+      const children=await listChildren(parentId);
       for(const f of children){
-        const name=String(f.name||'').trim();
-        if(!name)continue;
-        if(tblParam && name!==tblParam)continue;
-        if(!tableFolders.some(x=>String(x.table)===name))tableFolders.push({table:name,folder:f.id});
+        if(f.mimeType==='application/vnd.google-apps.folder'){
+          if(depth===1){
+            const name=String(f.name||'').trim();
+            if(name && (!tblParam || name===tblParam))tableFolders.push({table:name,folder:f.id});
+          }
+          await walk(f.id,depth+1);
+        }else if(isJsonFile(f) && !seenFiles.has(f.id)){
+          seenFiles.add(f.id);
+          directFiles.push(f);
+        }
+      }
+    };
+
+    if(backupFolderId)await walk(backupFolderId,0);
+
+    // If the folder is absent, retain compatibility with older backups that recorded
+    // table folder IDs in folders_json.
+    if(!backupFolderId){
+      for(const key of Object.keys(folders)){
+        if(key.indexOf('category__')===0||key.indexOf('storage__')===0)continue;
+        const table=key;
+        if(tblParam && table!==tblParam)continue;
+        const folder=folders[key];
+        if(folder)tableFolders.push({table,folder});
       }
     }
 
-    // 4) If there is a requested table, also search every known category folder.
+    // If a requested table was not found under Backup Database, search known legacy category folders.
     if(tblParam && !tableFolders.some(x=>x.table===tblParam)){
       for(const key of Object.keys(folders).filter(k=>k.indexOf('category__')===0)){
+        if(listCalls>=MAX_LIST_CALLS){out.truncated=true;break;}
         const fs=await listChildren(folders[key],"mimeType='application/vnd.google-apps.folder'");
         const hit=fs.find(f=>String(f.name||'').trim()===tblParam);
-        if(hit){tableFolders=[{table:tblParam,folder:hit.id}];break;}
+        if(hit){tableFolders.push({table:tblParam,folder:hit.id});break;}
       }
     }
 
-    // 5) If no table folder exists, allow JSON backup files directly under Backup Database.
-    let directBackupFiles=[];
-    if(backupFolderId){
-      directBackupFiles=await listChildren(backupFolderId);
-      directBackupFiles=directBackupFiles.filter(f=>f.mimeType!=='application/vnd.google-apps.folder' && /\\.json$/i.test(String(f.name||'')));
-    }
+    out.diagnostic.table_folders=tableFolders.length;
+    out.diagnostic.json_files=directFiles.length;
 
-    if(tblParam && !tableFolders.some(x=>x.table===tblParam) && !directBackupFiles.length){
-      return response({tables:{[tblParam]:[]},restored_at:out.restored_at,truncated:out.truncated,not_found:true},200,safeOrigin(request,env));
-    }
-
-    // IMPORTANT: never return here merely because folders were discovered.
-    // The previous v40 code returned early at this point, before reading the JSON files.
+    // Read files belonging to each table folder. Do not return just because folders were found.
     const perTable=[];
+    const usedTableFolders=new Set();
     for(const tf of tableFolders){
+      if(usedTableFolders.has(tf.folder))continue;
+      usedTableFolders.add(tf.folder);
       let files=await listChildren(tf.folder);
-      files=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
-      if(tblParam && tf.table!==tblParam)continue;
-      perTable.push({table:tf.table,files});
+      files=files.filter(isJsonFile);
+      // Also allow one nested level inside a table folder.
+      const nested=await listChildren(tf.folder,"mimeType='application/vnd.google-apps.folder'");
+      for(const nf of nested){
+        const nfFiles=await listChildren(nf.id);
+        files=files.concat(nfFiles.filter(isJsonFile));
+      }
+      const uniq=[];const seen=new Set();
+      for(const f of files){if(!seen.has(f.id)){seen.add(f.id);uniq.push(f);}}
+      perTable.push({table:tf.table,files:uniq});
+      out.diagnostic.json_files+=uniq.length;
     }
 
-    if(directBackupFiles.length){
-      const groups={};
-      for(const f of directBackupFiles){
-        if(tblParam && tblParam!==String(f.name||'').split('_')[0])continue;
-        groups[f.id]=f;
-      }
-      if(Object.keys(groups).length){
-        perTable.push({table:tblParam||'__direct_backup__',files:Object.values(groups)});
-      }
+    // JSON files directly in Backup Database may contain their table name in the payload.
+    // They are handled as a separate group and routed by event.table/event.table_name.
+    if(directFiles.length && !tblParam)perTable.push({table:'__direct_backup__',files:directFiles});
+    else if(directFiles.length && tblParam)perTable.push({table:'__direct_backup__',files:directFiles});
+
+    if(!perTable.length && !directFiles.length){
+      return response({tables:{},restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:out.diagnostic},200,safeOrigin(request,env));
     }
 
     const replayEvent=(ev,rows)=>{
-      const op=ev.operation;
-      const d=ev.record_data;
-      const arr=Array.isArray(d)?d:(d?[d]:[]);
+      if(!ev||typeof ev!=='object')return rows;
+      // Support both the event format generated by sendEvent() and a plain table snapshot.
+      const op=String(ev.operation||ev.op||'').toLowerCase();
+      const d=ev.record_data!==undefined?ev.record_data:(ev.data!==undefined?ev.data:undefined);
+      if(!op && Array.isArray(ev))return ev;
+      if(!op && d===undefined && Array.isArray(ev.rows))return ev.rows;
+      const arr=Array.isArray(d)?d:(d!=null?[d]:[]);
       if(op==='snapshot')return Array.isArray(d)?d:[];
       if(op==='insert'||op==='upsert'){
         for(const row of arr){
-          const id=String(row&&row.id!=null?row.id:'');
-          const ix=rows.findIndex(x=>String(x&&x.id)===id);
+          if(!row||typeof row!=='object')continue;
+          const id=String(row.id!=null?row.id:'');
+          const ix=id?rows.findIndex(x=>String(x&&x.id)===id):-1;
           if(ix>=0)rows[ix]=row;else rows.push(row);
         }
         return rows;
@@ -455,44 +491,52 @@ async function driveRestore(request,env,user){
       if(op==='update')return rows.map(row=>{
         const ok=(ev.filters||[]).every(fl=>{
           const v=row&&row[fl.column];
-          return fl.op==='eq'?String(v??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(v)):true;
+          if(fl.op==='eq')return String(v??'')===String(fl.value??'');
+          if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(x=>String(x)===String(v));
+          return true;
         });
-        if(!ok)return row;
-        const merged={...row,...(d||{})};
-        if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;
-        return merged;
+        return ok?{...row,...(d||{})}:row;
       });
-      if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
+      if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>{
+        if(fl.op==='eq')return String((row&&row[fl.column])??'')===String(fl.value??'');
+        if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(x=>String(x)===String(row&&row[fl.column]));
+        return false;
+      }));
+      // Plain backup object: use table name and array value.
+      if(d===undefined && ev.data && typeof ev.data==='object' && !Array.isArray(ev.data))return rows;
       return rows;
     };
 
     for(const tf of perTable){
-      const files=tf.files;
       let rows=[];
+      const files=tf.files||[];
       for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){
-        if(sr>=DRIVE_SR_LIMIT){out.truncated=true;break;}
+        if(listCalls>=MAX_LIST_CALLS && i>0){out.truncated=true;break;}
         const group=files.slice(i,i+DRIVE_BATCH_SIZE);
-        sr++;
-        let events=null;
+        let events=[];
         try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}
         catch(eB){
-          console.warn('Batch Drive gagal, fallback per file:',eB);
-          events=[];
-          for(const f of group){
-            if(sr>=DRIVE_SR_LIMIT){out.truncated=true;events.push(null);continue;}
-            sr++;
-            try{events.push(await driveApi(auth.access,'files/'+f.id+'?alt=media'));}
-            catch(eF){console.warn('Skip backup file',f.id,eF);events.push(null);}
+          // Batch failed: try a small number of individual files so one bad batch does not erase all restore data.
+          for(const f of group.slice(0,5)){
+            try{events.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}
+            catch(eF){events.push(null);}
           }
+          if(group.length>5)out.truncated=true;
         }
         for(let g=0;g<group.length;g++){
-          const ev=events&&events[g];
-          if(!ev||ev.error){console.warn('Skip backup file',group[g].id,ev&&ev.error?ev.error.message:'bagian batch kosong');continue;}
+          const ev=events[g];
+          if(!ev||ev.error)continue;
           try{
             const actualTable=String(ev.table||ev.table_name||tf.table||'').trim()||tf.table;
-            if(!tblParam && tf.table==='__direct_backup__' && actualTable && actualTable!=='__direct_backup__'){
-              if(!out.tables[actualTable])out.tables[actualTable]=[];
-              out.tables[actualTable]=replayEvent(ev,out.tables[actualTable])||out.tables[actualTable];
+            if(tf.table==='__direct_backup__'){
+              if(Array.isArray(ev)){
+                const name=actualTable;
+                out.tables[name]=Array.isArray(ev)?ev:[];
+              }else if(ev.tables&&typeof ev.tables==='object'){
+                for(const [name,val] of Object.entries(ev.tables))if(Array.isArray(val))out.tables[name]=val;
+              }else if(actualTable!=='__direct_backup__'){
+                out.tables[actualTable]=replayEvent(ev,out.tables[actualTable]||[])||out.tables[actualTable]||[];
+              }
             }else{
               rows=replayEvent(ev,rows)||rows;
             }
@@ -504,7 +548,7 @@ async function driveRestore(request,env,user){
 
     const names=Object.keys(out.tables);
     if(!names.length || names.every(k=>Array.isArray(out.tables[k])&&out.tables[k].length===0)){
-      return response({tables:out.tables,restored_at:out.restored_at,truncated:out.truncated,not_found:true},200,safeOrigin(request,env));
+      return response({tables:out.tables,restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:out.diagnostic},200,safeOrigin(request,env));
     }
     return response(out,200,safeOrigin(request,env));
   }catch(e){
