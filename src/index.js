@@ -347,7 +347,7 @@ async function driveRestore(request,env,user){
     const tblParam=(url.searchParams.get('table')||'').trim();
     const out={tables:{},restored_at:new Date().toISOString(),truncated:false,diagnostic:{backup_folder_found:false,table_folders:0,json_files:0}};
     let listCalls=0;
-    const MAX_LIST_CALLS=14;
+    const MAX_LIST_CALLS=40;
     const MAX_DEPTH=3;
 
     const listChildren=async(parentId,extra='')=>{
@@ -391,83 +391,93 @@ async function driveRestore(request,env,user){
 
     const tableFolders=[];
     const directFiles=[];
+    const filesByTable=new Map();
     const seenFolders=new Set();
     const seenFiles=new Set();
 
-    // Walk the Backup Database tree. This supports both:
-    // Backup Database/table/file.json and Backup Database/table/subfolder/file.json.
-    const walk=async(parentId,depth)=>{
+    // Walk the actual Drive tree. Direct children of Backup Database are table folders.
+    // Keep each JSON file associated with its first-level table folder while walking,
+    // so files are not listed a second time and are not accidentally treated as root files.
+    const walk=async(parentId,depth,tableName)=>{
       if(!parentId||depth>MAX_DEPTH||seenFolders.has(parentId))return;
       seenFolders.add(parentId);
       const children=await listChildren(parentId);
       for(const f of children){
         if(f.mimeType==='application/vnd.google-apps.folder'){
-          if(depth===1){
+          if(depth===0){
             const name=String(f.name||'').trim();
-            if(name && (!tblParam || name===tblParam))tableFolders.push({table:name,folder:f.id});
+            if(name && (!tblParam || name===tblParam)){
+              tableFolders.push({table:name,folder:f.id});
+              if(!filesByTable.has(name))filesByTable.set(name,[]);
+              await walk(f.id,depth+1,name);
+            } else if(!tblParam) {
+              // Continue through non-table containers as well, without assigning a table.
+              await walk(f.id,depth+1,null);
+            }
+          } else {
+            await walk(f.id,depth+1,tableName);
           }
-          await walk(f.id,depth+1);
         }else if(isJsonFile(f) && !seenFiles.has(f.id)){
           seenFiles.add(f.id);
-          directFiles.push(f);
+          if(tableName){
+            const arr=filesByTable.get(tableName)||[];
+            arr.push(f);filesByTable.set(tableName,arr);
+          }else{
+            directFiles.push(f);
+          }
         }
       }
     };
 
-    if(backupFolderId)await walk(backupFolderId,0);
+    if(backupFolderId)await walk(backupFolderId,0,null);
 
-    // If the folder is absent, retain compatibility with older backups that recorded
-    // table folder IDs in folders_json.
+    // Older backups may have table folder IDs stored in folders_json.
     if(!backupFolderId){
       for(const key of Object.keys(folders)){
         if(key.indexOf('category__')===0||key.indexOf('storage__')===0)continue;
-        const table=key;
-        if(tblParam && table!==tblParam)continue;
+        if(tblParam && key!==tblParam)continue;
         const folder=folders[key];
-        if(folder)tableFolders.push({table,folder});
+        if(folder){
+          tableFolders.push({table:key,folder});
+          const legacyFiles=await listChildren(folder);
+          const json=legacyFiles.filter(isJsonFile);
+          filesByTable.set(key,json);
+          for(const nf of legacyFiles.filter(f=>f.mimeType==='application/vnd.google-apps.folder')){
+            const nested=await listChildren(nf.id);
+            filesByTable.get(key).push(...nested.filter(isJsonFile));
+          }
+        }
       }
     }
 
-    // If a requested table was not found under Backup Database, search known legacy category folders.
+    // For table-specific restore, allow a matching folder under legacy category folders.
     if(tblParam && !tableFolders.some(x=>x.table===tblParam)){
       for(const key of Object.keys(folders).filter(k=>k.indexOf('category__')===0)){
         if(listCalls>=MAX_LIST_CALLS){out.truncated=true;break;}
         const fs=await listChildren(folders[key],"mimeType='application/vnd.google-apps.folder'");
         const hit=fs.find(f=>String(f.name||'').trim()===tblParam);
-        if(hit){tableFolders.push({table:tblParam,folder:hit.id});break;}
+        if(hit){
+          tableFolders.push({table:tblParam,folder:hit.id});
+          const found=await listChildren(hit.id);
+          filesByTable.set(tblParam,found.filter(isJsonFile));
+          break;
+        }
       }
     }
 
     out.diagnostic.table_folders=tableFolders.length;
-    out.diagnostic.json_files=directFiles.length;
+    out.diagnostic.json_files=directFiles.length+[...filesByTable.values()].reduce((n,a)=>n+a.length,0);
 
-    // Read files belonging to each table folder. Do not return just because folders were found.
     const perTable=[];
-    const usedTableFolders=new Set();
-    for(const tf of tableFolders){
-      if(usedTableFolders.has(tf.folder))continue;
-      usedTableFolders.add(tf.folder);
-      let files=await listChildren(tf.folder);
-      files=files.filter(isJsonFile);
-      // Also allow one nested level inside a table folder.
-      const nested=await listChildren(tf.folder,"mimeType='application/vnd.google-apps.folder'");
-      for(const nf of nested){
-        const nfFiles=await listChildren(nf.id);
-        files=files.concat(nfFiles.filter(isJsonFile));
-      }
+    for(const [table,files] of filesByTable.entries()){
       const uniq=[];const seen=new Set();
-      for(const f of files){if(!seen.has(f.id)){seen.add(f.id);uniq.push(f);}}
-      perTable.push({table:tf.table,files:uniq});
-      out.diagnostic.json_files+=uniq.length;
+      for(const f of files){if(f&&f.id&&!seen.has(f.id)){seen.add(f.id);uniq.push(f);}}
+      if(uniq.length)perTable.push({table,files:uniq});
     }
+    if(directFiles.length)perTable.push({table:'__direct_backup__',files:directFiles});
 
-    // JSON files directly in Backup Database may contain their table name in the payload.
-    // They are handled as a separate group and routed by event.table/event.table_name.
-    if(directFiles.length && !tblParam)perTable.push({table:'__direct_backup__',files:directFiles});
-    else if(directFiles.length && tblParam)perTable.push({table:'__direct_backup__',files:directFiles});
-
-    if(!perTable.length && !directFiles.length){
-      return response({tables:{},restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:out.diagnostic},200,safeOrigin(request,env));
+    if(!perTable.length){
+      return response({tables:{},restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:{...out.diagnostic,list_calls:listCalls,root_folder_found:!!root,backup_folder_id:backupFolderId||null}},200,safeOrigin(request,env));
     }
 
     const replayEvent=(ev,rows)=>{
@@ -507,6 +517,8 @@ async function driveRestore(request,env,user){
       return rows;
     };
 
+    out.diagnostic.files_read=0;
+    out.diagnostic.files_failed=0;
     for(const tf of perTable){
       let rows=[];
       const files=tf.files||[];
@@ -525,7 +537,8 @@ async function driveRestore(request,env,user){
         }
         for(let g=0;g<group.length;g++){
           const ev=events[g];
-          if(!ev||ev.error)continue;
+          if(!ev||ev.error){out.diagnostic.files_failed++;continue;}
+          out.diagnostic.files_read++;
           try{
             const actualTable=String(ev.table||ev.table_name||tf.table||'').trim()||tf.table;
             if(tf.table==='__direct_backup__'){
@@ -548,8 +561,9 @@ async function driveRestore(request,env,user){
 
     const names=Object.keys(out.tables);
     if(!names.length || names.every(k=>Array.isArray(out.tables[k])&&out.tables[k].length===0)){
-      return response({tables:out.tables,restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:out.diagnostic},200,safeOrigin(request,env));
+      return response({tables:out.tables,restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:{...out.diagnostic,list_calls:listCalls}},200,safeOrigin(request,env));
     }
+    out.diagnostic.list_calls=listCalls;
     return response(out,200,safeOrigin(request,env));
   }catch(e){
     return response({error:String(e.message||e)},502,safeOrigin(request,env));
