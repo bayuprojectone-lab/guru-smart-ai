@@ -1656,3 +1656,20 @@ input,textarea,select{font-size:16px!important}
 @media(prefers-reduced-motion:reduce){
   #appScreen main button{transition:none!important;transform:none!important}
 }
+
+
+/* v46 PREMIUM GLASS GRADIENT SNACKBAR — inspired by supplied reference */
+#toastStack{right:20px;bottom:22px;gap:14px;max-width:min(410px,calc(100vw - 28px));z-index:99999}
+.gsToastCard{width:min(390px,calc(100vw - 28px));min-height:66px;padding:13px 14px;gap:12px;border:1px solid rgba(255,255,255,.34);border-radius:20px;background:linear-gradient(135deg,#10b981,#0891b2)!important;color:#fff;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 14px 28px rgba(15,23,42,.24),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(15,23,42,.12);animation:gsToastIn .48s cubic-bezier(.2,1.35,.35,1)}
+.gsToastIcon{width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.42);color:#fff;box-shadow:inset 0 1px 5px rgba(255,255,255,.3),0 3px 10px rgba(0,0,0,.16)}
+.gsToastIcon svg{width:20px;height:20px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+.gsToastMsg{color:#fff!important;font-size:13px;line-height:1.38;font-weight:650;text-shadow:0 1px 2px rgba(0,0,0,.16)}
+.gsToastClose{width:28px;height:28px;color:rgba(255,255,255,.9);border-radius:50%;background:rgba(255,255,255,.08)}
+.gsToastClose:hover{background:rgba(255,255,255,.2);color:#fff}
+.gsToastClose svg{width:16px;height:16px}
+.gsToastBar{height:4px;bottom:0;opacity:.95;background:rgba(255,255,255,.88)!important;box-shadow:0 0 8px rgba(255,255,255,.45)}
+.dark .gsToastCard{border-color:rgba(255,255,255,.3);box-shadow:0 16px 36px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.24)}
+.dark .gsToastMsg{color:#fff!important}
+.dark .gsToastClose{color:#fff}
+@media(max-width:640px){#toastStack{left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));align-items:stretch;max-width:none}.gsToastCard{width:100%;min-height:64px;border-radius:18px;padding:12px 13px}.gsToastIcon{width:40px;height:40px;flex-basis:40px}}
+@media(prefers-reduced-motion:reduce){.gsToastCard{animation:none!important}}
