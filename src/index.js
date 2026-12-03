@@ -111,7 +111,7 @@ function safeOrigin(request, env) {
   const configured = String(env && env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
   // Mode kompatibilitas untuk deployment lama. Untuk produksi, isi ALLOWED_ORIGINS.
   const allowed = configured.length ? configured : [
-    "https://guru-smart-ai.bayuprojectone.workers.dev",
+    "https://bayuprojectone.guru-smart-ai-pro.workers.dev/",
     "https://bayuprojectone-lab.github.io",
     "https://ecosportokutimur-blip.github.io",
     "https://guru-smart-ai.web.id",
@@ -302,7 +302,7 @@ async function driveApi(access,path,options){const r=await fetch('https://www.go
 async function ensureDriveFolder(access,name,parent){const q="name='"+name.replace(/'/g,"\\'")+"' and mimeType='application/vnd.google-apps.folder' and trashed=false"+(parent?" and '"+parent+"' in parents":'');const found=await driveApi(access,'files?q='+encodeURIComponent(q)+'&fields=files(id,name)&pageSize=10');if(found.files&&found.files.length)return found.files[0].id;const f=await driveApi(access,'files?fields=id',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder',...(parent?{parents:[parent]}:{})})});return f.id;}
 async function backupDriveEvent(request,env,user){if(!env.DB)return response({error:'D1 belum dikonfigurasi.'},503,safeOrigin(request,env));let body;try{body=await request.json();}catch(_){return response({error:'JSON tidak valid.'},400,safeOrigin(request,env));}const table=String(body.table||'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64)||'data';const op=String(body.op||'change');const event={app:'GURU SMART AI PRO',user_id:user.id,table,operation:op,record_data:body.data??null,filters:body.filters||[],occurred_at:body.timestamp||new Date().toISOString(),schema_version:1};try{const auth=await driveToken(user.id,env);let root=auth.row.root_folder_id;if(!root)root=await ensureDriveFolder(auth.access,'GURU SMART AI',null);let folders={};try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){}let folder=folders[table];if(!folder){const t=table.toLowerCase();let cat='Backup Database';if(/teacher|guru/.test(t))cat='Data Guru';else if(/student|siswa|attendance|absen/.test(t))cat='Data Siswa';else if(/rapor|report/.test(t))cat='Raport Digital';else if(/grade|nilai/.test(t))cat='Nilai Siswa';else if(/question|soal|quiz|kuis/.test(t))cat='Bank Soal';else if(/sibi|book|buku/.test(t))cat='Buku Pelajaran SIBI';else if(/document|file|material|perangkat/.test(t))cat='Dokumen Pembelajaran';folder=await ensureDriveFolder(auth.access,table,folders['category__'+cat]||root);}folders[table]=folder;await env.DB.prepare('UPDATE drive_connections SET root_folder_id=?,folders_json=?,updated_at=datetime(\'now\') WHERE user_id=?').bind(root,JSON.stringify(folders),user.id).run();const boundary='----gsdrive'+crypto.randomUUID().replace(/-/g,'');const metadata={name:table+'_'+Date.now()+'_'+crypto.randomUUID().slice(0,8)+'.json',mimeType:'application/json',parents:[folder]};const multipart='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(metadata)+'\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(event)+'\r\n--'+boundary+'--';const up=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',{method:'POST',headers:{Authorization:'Bearer '+auth.access,'Content-Type':'multipart/related; boundary='+boundary},body:multipart});const uj=await up.json();if(!up.ok)throw new Error(uj.error&&uj.error.message||'Upload Drive gagal');await env.DB.prepare('INSERT INTO drive_backup_log(id,user_id,table_name,file_id,status) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),user.id,table,uj.id,'ok').run();return response({ok:true,file_id:uj.id,folder_id:folder},200,safeOrigin(request,env));}catch(e){await env.DB.prepare('INSERT INTO drive_backup_log(id,user_id,table_name,status,detail) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),user.id,table,'error',String(e.message||e)).run().catch(()=>{});return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 async function driveStart(request,env,user){if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_REDIRECT_URI||!env.OAUTH_STATE_SECRET)return response({error:'Konfigurasi Google OAuth belum lengkap di Cloudflare.'},503,safeOrigin(request,env));const nonce=crypto.randomUUID();const payload=b64u(new TextEncoder().encode(JSON.stringify({uid:user.id,n:nonce,exp:Date.now()+600000})));const sig=await hmac(payload,env.OAUTH_STATE_SECRET);await env.DB.prepare('INSERT INTO drive_oauth_states(nonce,user_id,expires_at) VALUES(?,?,?)').bind(nonce,user.id,Math.floor(Date.now()/1000)+600).run();const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');u.search=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:env.GOOGLE_REDIRECT_URI,response_type:'code',scope:'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',access_type:'offline',prompt:'consent',include_granted_scopes:'true',state:payload+'.'+sig}).toString();return response({url:u.toString()},200,safeOrigin(request,env));}
-async function driveCallback(request,env){const u=new URL(request.url);const state=u.searchParams.get('state')||'';const [payload,sig]=state.split('.');try{if(!payload||!sig||sig!==await hmac(payload,env.OAUTH_STATE_SECRET))throw new Error('State OAuth tidak valid.');const p=JSON.parse(new TextDecoder().decode(unb64u(payload)));if(p.exp<Date.now())throw new Error('Sesi penghubung Google kedaluwarsa.');const used=await env.DB.prepare('SELECT nonce FROM drive_oauth_states WHERE nonce=? AND user_id=? AND expires_at>?').bind(p.n,p.uid,Math.floor(Date.now()/1000)).first();if(!used)throw new Error('Permintaan OAuth sudah digunakan atau kedaluwarsa.');await env.DB.prepare('DELETE FROM drive_oauth_states WHERE nonce=?').bind(p.n).run();if(u.searchParams.get('error'))throw new Error('Google menolak izin: '+u.searchParams.get('error'));const form=new URLSearchParams({code:u.searchParams.get('code')||'',client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:env.GOOGLE_REDIRECT_URI,grant_type:'authorization_code'});const tr=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});const tj=await tr.json();if(!tr.ok||!tj.refresh_token)throw new Error('Google tidak mengirim refresh token. Cabut akses aplikasi di akun Google lalu coba hubungkan ulang.');const enc=await sealToken(tj.refresh_token,env.DRIVE_TOKEN_ENCRYPTION_KEY);let email='';try{const me=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+tj.access_token}});const mj=await me.json();email=mj.email||'';}catch(_){}const root=await ensureDriveFolder(tj.access_token,'GURU SMART AI',null);const cats=['Data Guru','Data Siswa','Raport Digital','Bank Soal','Buku Pelajaran SIBI','Dokumen Pembelajaran','Nilai Siswa','Backup Database'];let folders={};try{const prior=await env.DB.prepare('SELECT folders_json FROM drive_connections WHERE user_id=?').bind(p.uid).first();folders=JSON.parse(prior&&prior.folders_json||'{}');}catch(_){}for(const cat of cats)folders['category__'+cat]=await ensureDriveFolder(tj.access_token,cat,root);await env.DB.prepare('INSERT INTO drive_connections(user_id,refresh_token_enc,connected_email,root_folder_id,folders_json) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET refresh_token_enc=excluded.refresh_token_enc,connected_email=excluded.connected_email,root_folder_id=excluded.root_folder_id,folders_json=excluded.folders_json,updated_at=datetime(\'now\')').bind(p.uid,enc,email,root,JSON.stringify(folders)).run();return new Response('<!doctype html><meta charset="utf-8"><title>Google Drive terhubung</title><body style="font:16px Arial;text-align:center;padding:40px"><h2>Google Drive berhasil dihubungkan</h2><p>Anda dapat menutup jendela ini dan kembali ke GURU SMART AI PRO.</p><script>if(window.opener){window.opener.postMessage({type:"GURU_SMART_DRIVE_CONNECTED"},"*");}setTimeout(()=>window.close(),900)</script></body>',{headers:{'content-type':'text/html; charset=utf-8'}});}catch(e){let msg=String(e&&e.message||e);if(/atob|base64|DRIVE_TOKEN_ENCRYPTION_KEY|encryption key|invalid/i.test(msg))msg='Konfigurasi Secret DRIVE_TOKEN_ENCRYPTION_KEY bermasalah: '+msg+' Buat ulang dengan `openssl rand -base64 32` (32 byte acak) dan pasang sebagai Secret di Cloudflare Worker, lalu deploy ulang.';return new Response('<!doctype html><meta charset="utf-8"><title>Google Drive</title><body style="font:16px Arial;text-align:center;padding:40px"><h2>Gagal menghubungkan Google Drive</h2><p>'+String(msg||e).replace(/[<>&]/g,'')+'</p><p>Tutup jendela ini dan periksa konfigurasi.</p></body>',{status:400,headers:{'content-type':'text/html; charset=utf-8'}});}}
+async function driveCallback(request,env){const u=new URL(request.url);const state=u.searchParams.get('state')||'';const [payload,sig]=state.split('.');try{if(!payload||!sig||sig!==await hmac(payload,env.OAUTH_STATE_SECRET))throw new Error('State OAuth tidak valid.');const p=JSON.parse(new TextDecoder().decode(unb64u(payload)));if(p.exp<Date.now())throw new Error('Sesi penghubung Google kedaluwarsa.');const used=await env.DB.prepare('SELECT nonce FROM drive_oauth_states WHERE nonce=? AND user_id=? AND expires_at>?').bind(p.n,p.uid,Math.floor(Date.now()/1000)).first();if(!used)throw new Error('Permintaan OAuth sudah digunakan atau kedaluwarsa.');await env.DB.prepare('DELETE FROM drive_oauth_states WHERE nonce=?').bind(p.n).run();if(u.searchParams.get('error'))throw new Error('Google menolak izin: '+u.searchParams.get('error'));const form=new URLSearchParams({code:u.searchParams.get('code')||'',client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:env.GOOGLE_REDIRECT_URI,grant_type:'authorization_code'});const tr=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});const tj=await tr.json();if(!tr.ok||!tj.refresh_token)throw new Error('Google tidak mengirim refresh token. Cabut akses aplikasi di akun Google lalu coba hubungkan ulang.');const enc=await sealToken(tj.refresh_token,env.DRIVE_TOKEN_ENCRYPTION_KEY);let email='';try{const me=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+tj.access_token}});const mj=await me.json();email=mj.email||'';}catch(_){}const root=await ensureDriveFolder(tj.access_token,'GURU SMART AI',null);const cats=['Data Guru','Data Siswa','Raport Digital','Bank Soal','Buku Pelajaran SIBI','Dokumen Pembelajaran','Nilai Siswa','Backup Database'];const folders={};for(const cat of cats)folders['category__'+cat]=await ensureDriveFolder(tj.access_token,cat,root);await env.DB.prepare('INSERT INTO drive_connections(user_id,refresh_token_enc,connected_email,root_folder_id,folders_json) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET refresh_token_enc=excluded.refresh_token_enc,connected_email=excluded.connected_email,root_folder_id=excluded.root_folder_id,folders_json=excluded.folders_json,updated_at=datetime(\'now\')').bind(p.uid,enc,email,root,JSON.stringify(folders)).run();return new Response('<!doctype html><meta charset="utf-8"><title>Google Drive terhubung</title><body style="font:16px Arial;text-align:center;padding:40px"><h2>Google Drive berhasil dihubungkan</h2><p>Anda dapat menutup jendela ini dan kembali ke GURU SMART AI PRO.</p><script>if(window.opener){window.opener.postMessage({type:"GURU_SMART_DRIVE_CONNECTED"},"*");}setTimeout(()=>window.close(),900)</script></body>',{headers:{'content-type':'text/html; charset=utf-8'}});}catch(e){let msg=String(e&&e.message||e);if(/atob|base64|DRIVE_TOKEN_ENCRYPTION_KEY|encryption key|invalid/i.test(msg))msg='Konfigurasi Secret DRIVE_TOKEN_ENCRYPTION_KEY bermasalah: '+msg+' Buat ulang dengan `openssl rand -base64 32` (32 byte acak) dan pasang sebagai Secret di Cloudflare Worker, lalu deploy ulang.';return new Response('<!doctype html><meta charset="utf-8"><title>Google Drive</title><body style="font:16px Arial;text-align:center;padding:40px"><h2>Gagal menghubungkan Google Drive</h2><p>'+String(msg||e).replace(/[<>&]/g,'')+'</p><p>Tutup jendela ini dan periksa konfigurasi.</p></body>',{status:400,headers:{'content-type':'text/html; charset=utf-8'}});}}
 async function backupDriveFile(request,env,user){try{const form=await request.formData();const file=form.get('file');const bucket=String(form.get('bucket')||'Dokumen Pembelajaran').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64);const original=String(form.get('path')||file&&file.name||'file').slice(0,500);if(!file||typeof file.arrayBuffer!=='function')return response({error:'File tidak ditemukan.'},400,safeOrigin(request,env));if(file.size>15000000)return response({error:'File lebih dari 15 MB; tidak dikirim ke backup otomatis.'},413,safeOrigin(request,env));const auth=await driveToken(user.id,env);let root=auth.row.root_folder_id;if(!root)root=await ensureDriveFolder(auth.access,'GURU SMART AI',null);let fm={};try{fm=JSON.parse(auth.row.folders_json||'{}')}catch(_){}let folder=await ensureDriveFolder(auth.access,bucket,fm['category__Dokumen Pembelajaran']||root);try{fm=JSON.parse(auth.row.folders_json||'{}')}catch(_){}fm['storage__'+bucket]=folder;await env.DB.prepare('UPDATE drive_connections SET root_folder_id=?,folders_json=?,updated_at=datetime(\'now\') WHERE user_id=?').bind(root,JSON.stringify(fm),user.id).run();const boundary='----gsfile'+crypto.randomUUID().replace(/-/g,'');const name=original.split('/').pop().replace(/[^a-zA-Z0-9._-]/g,'_').slice(-160)||'file';const metadata={name,mimeType:file.type||'application/octet-stream',parents:[folder],description:'GURU SMART AI backup | user='+user.id+' | bucket='+bucket+' | path='+original,appProperties:{gsBucket:bucket,gsPath:original,gsOwner:user.id}};const bytes=new Uint8Array(await file.arrayBuffer());const head='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(metadata)+'\r\n--'+boundary+'\r\nContent-Type: '+(file.type||'application/octet-stream')+'\r\n\r\n';const tail='\r\n--'+boundary+'--';const enc=new TextEncoder();const body=new Uint8Array(enc.encode(head).length+bytes.length+enc.encode(tail).length);let off=0;body.set(enc.encode(head),off);off+=enc.encode(head).length;body.set(bytes,off);off+=bytes.length;body.set(enc.encode(tail),off);const up=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',{method:'POST',headers:{Authorization:'Bearer '+auth.access,'Content-Type':'multipart/related; boundary='+boundary},body});const j=await up.json();if(!up.ok)throw new Error(j.error&&j.error.message||'Upload file ke Drive gagal');await env.DB.prepare('INSERT INTO drive_backup_log(id,user_id,table_name,file_id,status) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),user.id,'storage:'+bucket,j.id,'ok').run();return response({ok:true,file_id:j.id},200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 /* ---- v4 KILAT-RESTORE ------------------------------------------------------
    Pemulihan Drive dulu mengunduh SETIAP file backup satu per satu (1 subrequest
@@ -338,237 +338,9 @@ async function driveBatchDownload(access, ids) {
   }
   return out;
 }
-async function driveRestore(request,env,user){
-  try{
-    const auth=await driveToken(user.id,env);
-    let folders={};
-    try{folders=JSON.parse(auth.row.folders_json||'{}')}catch(_){folders={};}
-    const url=new URL(request.url);
-    const tblParam=(url.searchParams.get('table')||'').trim();
-    const out={tables:{},restored_at:new Date().toISOString(),truncated:false,diagnostic:{backup_folder_found:false,table_folders:0,json_files:0}};
-    let listCalls=0;
-    const MAX_LIST_CALLS=40;
-    const MAX_DEPTH=3;
-
-    const listChildren=async(parentId,extra='')=>{
-      let all=[],pageToken='';
-      for(let page=0;page<10;page++){
-        if(listCalls>=MAX_LIST_CALLS){out.truncated=true;break;}
-        listCalls++;
-        const q="'"+String(parentId).replace(/'/g,"\\'")+"' in parents and trashed=false"+(extra?" and "+extra:'');
-        const u='files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,createdTime,parents)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
-        const ls=await driveApi(auth.access,u);
-        all=all.concat(ls.files||[]);
-        pageToken=ls.nextPageToken||'';
-        if(!pageToken)break;
-      }
-      return all;
-    };
-
-    const findFolderByName=async(name,parentId)=>{
-      if(!parentId||listCalls>=MAX_LIST_CALLS){out.truncated=true;return null;}
-      listCalls++;
-      const safe=String(name).replace(/'/g,"\\'");
-      const q="name='"+safe+"' and mimeType='application/vnd.google-apps.folder' and trashed=false and '"+String(parentId).replace(/'/g,"\\'")+"' in parents";
-      const ls=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=100&fields=files(id,name,mimeType)');
-      return (ls.files||[])[0]||null;
-    };
-
-    const isJsonFile=f=>f && f.mimeType!=='application/vnd.google-apps.folder' && (/\.json$/i.test(String(f.name||'')) || String(f.mimeType||'').toLowerCase().includes('json'));
-
-    // Discover the real Backup Database folder first. Do not trust stale folders_json IDs.
-    let backupFolderId=null;
-    const root=auth.row.root_folder_id||null;
-    if(root){
-      const bf=await findFolderByName('Backup Database',root);
-      if(bf)backupFolderId=bf.id;
-    }
-    if(!backupFolderId && folders['category__Backup Database']){
-      // Legacy fallback: only use the saved ID if the actual folder is no longer discoverable.
-      backupFolderId=folders['category__Backup Database'];
-    }
-    out.diagnostic.backup_folder_found=!!backupFolderId;
-
-    const tableFolders=[];
-    const directFiles=[];
-    const filesByTable=new Map();
-    const seenFolders=new Set();
-    const seenFiles=new Set();
-
-    // Walk the actual Drive tree. Direct children of Backup Database are table folders.
-    // Keep each JSON file associated with its first-level table folder while walking,
-    // so files are not listed a second time and are not accidentally treated as root files.
-    const walk=async(parentId,depth,tableName)=>{
-      if(!parentId||depth>MAX_DEPTH||seenFolders.has(parentId))return;
-      seenFolders.add(parentId);
-      const children=await listChildren(parentId);
-      for(const f of children){
-        if(f.mimeType==='application/vnd.google-apps.folder'){
-          if(depth===0){
-            const name=String(f.name||'').trim();
-            if(name && (!tblParam || name===tblParam)){
-              tableFolders.push({table:name,folder:f.id});
-              if(!filesByTable.has(name))filesByTable.set(name,[]);
-              await walk(f.id,depth+1,name);
-            } else if(!tblParam) {
-              // Continue through non-table containers as well, without assigning a table.
-              await walk(f.id,depth+1,null);
-            }
-          } else {
-            await walk(f.id,depth+1,tableName);
-          }
-        }else if(isJsonFile(f) && !seenFiles.has(f.id)){
-          seenFiles.add(f.id);
-          if(tableName){
-            const arr=filesByTable.get(tableName)||[];
-            arr.push(f);filesByTable.set(tableName,arr);
-          }else{
-            directFiles.push(f);
-          }
-        }
-      }
-    };
-
-    if(backupFolderId)await walk(backupFolderId,0,null);
-
-    // Older backups may have table folder IDs stored in folders_json.
-    if(!backupFolderId){
-      for(const key of Object.keys(folders)){
-        if(key.indexOf('category__')===0||key.indexOf('storage__')===0)continue;
-        if(tblParam && key!==tblParam)continue;
-        const folder=folders[key];
-        if(folder){
-          tableFolders.push({table:key,folder});
-          const legacyFiles=await listChildren(folder);
-          const json=legacyFiles.filter(isJsonFile);
-          filesByTable.set(key,json);
-          for(const nf of legacyFiles.filter(f=>f.mimeType==='application/vnd.google-apps.folder')){
-            const nested=await listChildren(nf.id);
-            filesByTable.get(key).push(...nested.filter(isJsonFile));
-          }
-        }
-      }
-    }
-
-    // For table-specific restore, allow a matching folder under legacy category folders.
-    if(tblParam && !tableFolders.some(x=>x.table===tblParam)){
-      for(const key of Object.keys(folders).filter(k=>k.indexOf('category__')===0)){
-        if(listCalls>=MAX_LIST_CALLS){out.truncated=true;break;}
-        const fs=await listChildren(folders[key],"mimeType='application/vnd.google-apps.folder'");
-        const hit=fs.find(f=>String(f.name||'').trim()===tblParam);
-        if(hit){
-          tableFolders.push({table:tblParam,folder:hit.id});
-          const found=await listChildren(hit.id);
-          filesByTable.set(tblParam,found.filter(isJsonFile));
-          break;
-        }
-      }
-    }
-
-    out.diagnostic.table_folders=tableFolders.length;
-    out.diagnostic.json_files=directFiles.length+[...filesByTable.values()].reduce((n,a)=>n+a.length,0);
-
-    const perTable=[];
-    for(const [table,files] of filesByTable.entries()){
-      const uniq=[];const seen=new Set();
-      for(const f of files){if(f&&f.id&&!seen.has(f.id)){seen.add(f.id);uniq.push(f);}}
-      if(uniq.length)perTable.push({table,files:uniq});
-    }
-    if(directFiles.length)perTable.push({table:'__direct_backup__',files:directFiles});
-
-    if(!perTable.length){
-      return response({tables:{},restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:{...out.diagnostic,list_calls:listCalls,root_folder_found:!!root,backup_folder_id:backupFolderId||null}},200,safeOrigin(request,env));
-    }
-
-    const replayEvent=(ev,rows)=>{
-      if(!ev||typeof ev!=='object')return rows;
-      // Support both the event format generated by sendEvent() and a plain table snapshot.
-      const op=String(ev.operation||ev.op||'').toLowerCase();
-      const d=ev.record_data!==undefined?ev.record_data:(ev.data!==undefined?ev.data:undefined);
-      if(!op && Array.isArray(ev))return ev;
-      if(!op && d===undefined && Array.isArray(ev.rows))return ev.rows;
-      const arr=Array.isArray(d)?d:(d!=null?[d]:[]);
-      if(op==='snapshot')return Array.isArray(d)?d:[];
-      if(op==='insert'||op==='upsert'){
-        for(const row of arr){
-          if(!row||typeof row!=='object')continue;
-          const id=String(row.id!=null?row.id:'');
-          const ix=id?rows.findIndex(x=>String(x&&x.id)===id):-1;
-          if(ix>=0)rows[ix]=row;else rows.push(row);
-        }
-        return rows;
-      }
-      if(op==='update')return rows.map(row=>{
-        const ok=(ev.filters||[]).every(fl=>{
-          const v=row&&row[fl.column];
-          if(fl.op==='eq')return String(v??'')===String(fl.value??'');
-          if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(x=>String(x)===String(v));
-          return true;
-        });
-        return ok?{...row,...(d||{})}:row;
-      });
-      if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>{
-        if(fl.op==='eq')return String((row&&row[fl.column])??'')===String(fl.value??'');
-        if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(x=>String(x)===String(row&&row[fl.column]));
-        return false;
-      }));
-      // Plain backup object: use table name and array value.
-      if(d===undefined && ev.data && typeof ev.data==='object' && !Array.isArray(ev.data))return rows;
-      return rows;
-    };
-
-    out.diagnostic.files_read=0;
-    out.diagnostic.files_failed=0;
-    for(const tf of perTable){
-      let rows=[];
-      const files=tf.files||[];
-      for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){
-        if(listCalls>=MAX_LIST_CALLS && i>0){out.truncated=true;break;}
-        const group=files.slice(i,i+DRIVE_BATCH_SIZE);
-        let events=[];
-        try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}
-        catch(eB){
-          // Batch failed: try a small number of individual files so one bad batch does not erase all restore data.
-          for(const f of group.slice(0,5)){
-            try{events.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}
-            catch(eF){events.push(null);}
-          }
-          if(group.length>5)out.truncated=true;
-        }
-        for(let g=0;g<group.length;g++){
-          const ev=events[g];
-          if(!ev||ev.error){out.diagnostic.files_failed++;continue;}
-          out.diagnostic.files_read++;
-          try{
-            const actualTable=String(ev.table||ev.table_name||tf.table||'').trim()||tf.table;
-            if(tf.table==='__direct_backup__'){
-              if(Array.isArray(ev)){
-                const name=actualTable;
-                out.tables[name]=Array.isArray(ev)?ev:[];
-              }else if(ev.tables&&typeof ev.tables==='object'){
-                for(const [name,val] of Object.entries(ev.tables))if(Array.isArray(val))out.tables[name]=val;
-              }else if(actualTable!=='__direct_backup__'){
-                out.tables[actualTable]=replayEvent(ev,out.tables[actualTable]||[])||out.tables[actualTable]||[];
-              }
-            }else{
-              rows=replayEvent(ev,rows)||rows;
-            }
-          }catch(e){console.warn('Skip backup file',group[g].id,e);}
-        }
-      }
-      if(tf.table!=='__direct_backup__')out.tables[tf.table]=rows;
-    }
-
-    const names=Object.keys(out.tables);
-    if(!names.length || names.every(k=>Array.isArray(out.tables[k])&&out.tables[k].length===0)){
-      return response({tables:out.tables,restored_at:out.restored_at,truncated:out.truncated,not_found:true,diagnostic:{...out.diagnostic,list_calls:listCalls}},200,safeOrigin(request,env));
-    }
-    out.diagnostic.list_calls=listCalls;
-    return response(out,200,safeOrigin(request,env));
-  }catch(e){
-    return response({error:String(e.message||e)},502,safeOrigin(request,env));
-  }
-}
+async function driveRestore(request,env,user){try{const auth=await driveToken(user.id,env);const folders=JSON.parse(auth.row.folders_json||'{}');const tblParam=new URL(request.url).searchParams.get('table');const out={tables:{},restored_at:new Date().toISOString(),truncated:false};const tableKeys=Object.keys(folders).filter(t=>t.indexOf('storage__')!==0&&t.indexOf('category__')!==0&&(!tblParam||tblParam===t));let sr=0;const perTable=[];for(const table of tableKeys){const folder=folders[table];let pageToken='',files=[];for(let page=0;page<10;page++){if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}sr++;const q="'"+folder+"' in parents and trashed=false";const u='files?q='+encodeURIComponent(q)+'&orderBy=createdTime&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');const list=await driveApi(auth.access,u);files=files.concat(list.files||[]);pageToken=list.nextPageToken||'';if(!pageToken)break;}files.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||'')));perTable.push({table:table,files:files});}
+const replayEvent=(ev,rows)=>{const op=ev.operation;const d=ev.record_data;const arr=Array.isArray(d)?d:(d?[d]:[]);if(op==='snapshot'){return Array.isArray(d)?d:[];}if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}if(op==='update'){return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>{const v=row&&row[fl.column];return fl.op==='eq'?String(v??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(v)):true;});if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});}if(op==='delete'){return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));}return rows;};
+for(const tf of perTable){const files=tf.files;let rows=[];for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;break;}const group=files.slice(i,i+DRIVE_BATCH_SIZE);sr++;let events=null;try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}catch(eB){console.warn('Batch Drive gagal, fallback per file:',eB);events=[];for(const f of group){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;events.push(null);continue;}sr++;try{events.push(await driveApi(auth.access,'files/'+f.id+'?alt=media'));}catch(eF){console.warn('Skip backup file',f.id,eF);events.push(null);}}}for(let g=0;g<group.length;g++){const ev=events&&events[g];if(!ev||ev.error){console.warn('Skip backup file',group[g].id,ev&&ev.error?ev.error.message:'bagian batch kosong');continue;}try{rows=replayEvent(ev,rows)||rows;}catch(e){console.warn('Skip backup file',group[g].id,e);}}}out.tables[tf.table]=rows;}return response(out,200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 async function driveStorageList(request,env,user){try{const auth=await driveToken(user.id,env);const folders=JSON.parse(auth.row.folders_json||'{}');const items=[];for(const key of Object.keys(folders)){if(key.indexOf('storage__')!==0)continue;const bucket=key.slice(9),folder=folders[key];const q="'"+folder+"' in parents and trashed=false";const list=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType,appProperties)');(list.files||[]).forEach(f=>{if(f.appProperties&&f.appProperties.gsOwner===user.id)items.push({id:f.id,name:f.name,mimeType:f.mimeType,bucket:f.appProperties.gsBucket||bucket,path:f.appProperties.gsPath||f.name});});}return response({files:items},200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 async function driveStorageFile(request,env,user){try{const auth=await driveToken(user.id,env);const id=new URL(request.url).searchParams.get('id');if(!id)return response({error:'ID file diperlukan.'},400,safeOrigin(request,env));const meta=await driveApi(auth.access,'files/'+encodeURIComponent(id)+'?fields=id,parents,mimeType,appProperties');const folders=JSON.parse(auth.row.folders_json||'{}');const allowed=Object.keys(folders).filter(k=>k.indexOf('storage__')===0).map(k=>folders[k]);if(!meta.parents||!meta.parents.some(p=>allowed.includes(p))||!meta.appProperties||meta.appProperties.gsOwner!==user.id)return response({error:'File bukan milik akun ini.'},403,safeOrigin(request,env));const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+auth.access}});if(!r.ok)return response({error:'File Drive tidak dapat dibaca.'},502,safeOrigin(request,env));return new Response(r.body,{status:200,headers:{'content-type':meta.mimeType||'application/octet-stream','cache-control':'no-store','access-control-allow-origin':safeOrigin(request,env),'access-control-allow-headers':'Authorization, Content-Type','content-disposition':'attachment'}});}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
 async function driveStatus(request,env,user){const r=await env.DB.prepare('SELECT connected_email,root_folder_id,connected_at FROM drive_connections WHERE user_id=?').bind(user.id).first();const logs=await env.DB.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS last_backup FROM drive_backup_log WHERE user_id=? AND status=\'ok\'').bind(user.id).first();return response({connected:!!r,email:r&&r.connected_email||null,folder_id:r&&r.root_folder_id||null,connected_at:r&&r.connected_at||null,backup_count:logs&&logs.total||0,last_backup:logs&&logs.last_backup||null},200,safeOrigin(request,env));}
