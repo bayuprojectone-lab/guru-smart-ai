@@ -328,4 +328,4 @@ window.gsRenderTeacherInlineQR=function(){
  if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});
  window.addEventListener('hashchange',function(){setTimeout(boot,100);});
 })();
-/* Google Drive legacy module removed. Active Google Drive backup module is google-drive-client.js. Restore from Drive is intentionally disabled. */
+/* Google Drive backup and safe cross-account migration are handled by google-drive-client.js. */
