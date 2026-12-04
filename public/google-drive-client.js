@@ -4,14 +4,14 @@
  if(window.__GS_DRIVE_MODULE__)return;window.__GS_DRIVE_MODULE__=true;
  if(window.__BUZZER_MODE__)return;
  var API=(window.GURU_SMART_D1_API_URL||'https://bayuprojectone.guru-smart-ai-pro.workers.dev').replace(/\/+$/,'');
- var state={connected:false,email:'',busy:false,last:'Belum ada backup'};
+ var state={connected:false,email:'',restoreConnected:false,restoreEmail:'',busy:false,last:'Belum ada backup'};
  function el(id){return document.getElementById(id)}
  function toast(msg,type){if(typeof window.showToast==='function')window.showToast(msg,type||'info');else console.log('[GURU SMART DRIVE]',msg)}
  async function session(){if(!window.sb||!sb.auth)return null;var r=await sb.auth.getSession();return r&&r.data&&r.data.session||null;}
  async function api(path,method,body){var s=await session();if(!s)throw new Error('Silakan login terlebih dahulu.');var r=await fetch(API+path,{method:method||'GET',headers:{Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});var j=await r.json().catch(function(){return{};});if(!r.ok)throw new Error(j.error||('Worker error '+r.status));return j;}
- function render(){var root=el('gsDriveWidget');if(!root)return;root.innerHTML='<div class="rounded-xl border border-sky-200 dark:border-slate-600 bg-sky-50/70 dark:bg-slate-900/50 p-4"><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><div class="font-bold text-slate-800 dark:text-white">Penyimpanan Google Drive</div><div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Backup ke Google Drive yang Anda hubungkan — akun Google boleh berbeda dari akun aplikasi</div></div><span id="gsDriveBadge" class="text-xs font-semibold rounded-full px-3 py-1 bg-amber-100 text-amber-800 w-fit">Memeriksa…</span></div><p id="gsDriveStatus" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed my-3">Memeriksa koneksi…</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="gsDriveConnect" type="button" class="px-3 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Hubungkan akun Google</button><button id="gsDriveBackup" type="button" class="px-3 py-2.5 rounded-lg border border-blue-200 bg-white dark:bg-slate-800 dark:text-white text-blue-700 text-sm font-semibold">Backup sekarang</button><button id="gsDriveRestore" type="button" class="px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">♻️ Pulihkan Data</button></div><p class="text-xs text-slate-500 dark:text-slate-400 mt-3">Backup otomatis berjalan setelah perubahan data berhasil disimpan dan akan dicoba ulang jika koneksi sedang bermasalah.</p></div>';el('gsDriveConnect').onclick=connect;el('gsDriveBackup').onclick=backupLocal;el('gsDriveRestore').onclick=restoreDrive;updateStatus();}
+ function render(){var root=el('gsDriveWidget');if(!root)return;root.innerHTML='<div class="rounded-xl border border-sky-200 dark:border-slate-600 bg-sky-50/70 dark:bg-slate-900/50 p-4"><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><div class="font-bold text-slate-800 dark:text-white">Penyimpanan Google Drive</div><div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Backup ke Google Drive yang Anda hubungkan — akun Google boleh berbeda dari akun aplikasi</div></div><span id="gsDriveBadge" class="text-xs font-semibold rounded-full px-3 py-1 bg-amber-100 text-amber-800 w-fit">Memeriksa…</span></div><p id="gsDriveStatus" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed my-3">Memeriksa koneksi…</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="gsDriveConnect" type="button" class="px-3 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Hubungkan akun Google</button><button id="gsDriveBackup" type="button" class="px-3 py-2.5 rounded-lg border border-blue-200 bg-white dark:bg-slate-800 dark:text-white text-blue-700 text-sm font-semibold">Backup sekarang</button><button id="gsDriveRestoreConnect" type="button" class="px-3 py-2.5 rounded-lg border border-indigo-200 bg-white dark:bg-slate-800 dark:text-white text-indigo-700 text-sm font-semibold">Hubungkan Drive sumber lain</button><button id="gsDriveRestore" type="button" class="px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">♻️ Pulihkan Data</button></div><p class="text-xs text-slate-500 dark:text-slate-400 mt-3">Backup otomatis berjalan setelah perubahan data berhasil disimpan dan akan dicoba ulang jika koneksi sedang bermasalah.</p></div>';el('gsDriveConnect').onclick=connect;el('gsDriveBackup').onclick=backupLocal;el('gsDriveRestoreConnect').onclick=connectRestore;el('gsDriveRestore').onclick=restoreDrive;updateStatus();}
  window.GSDriveMount=render;
- async function updateStatus(){try{var r=await api('/api/drive/status');state.connected=!!r.connected;state.email=r.email||'';var s=el('gsDriveStatus');if(s)s.innerHTML=state.connected?' <b style="color:#059669">● Terhubung</b><br>'+escapeHtml(state.email||'Akun Google')+'<br>Backup tersimpan: '+(r.backup_count||0)+'<br>Backup terakhir: '+escapeHtml(r.last_backup||'Belum ada'):'<b style="color:#d97706">● Belum terhubung</b><br>Hubungkan akun Google tempat backup tersimpan. Akun Google boleh berbeda dari akun login aplikasi.';var b=el('gsDriveConnect');if(b)b.textContent=state.connected?'Hubungkan ulang akun Google':'Hubungkan akun Google';var badge=el('gsDriveBadge');if(badge){badge.textContent=state.connected?'● Terhubung':'● Belum terhubung';badge.className='text-xs font-semibold rounded-full px-3 py-1 w-fit '+(state.connected?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800');}}catch(e){var s=el('gsDriveStatus');if(s)s.textContent=e.message;}}
+ async function updateStatus(){try{var r=await api('/api/drive/status');state.connected=!!r.connected;state.email=r.email||'';var rr=await api('/api/drive/restore/status');state.restoreConnected=!!rr.connected;state.restoreEmail=rr.email||'';var s=el('gsDriveStatus');if(s)s.innerHTML=state.connected?' <b style="color:#059669">● Terhubung</b><br>'+escapeHtml((useRestoreSource?state.restoreEmail:state.email)||'Akun Google')+'<br>Backup tersimpan: '+(r.backup_count||0)+'<br>Backup terakhir: '+escapeHtml(r.last_backup||'Belum ada'):'<b style="color:#d97706">● Belum terhubung</b><br>Hubungkan akun Google tempat backup tersimpan. Akun Google boleh berbeda dari akun login aplikasi.';if(s)s.innerHTML+=(state.restoreConnected?'<br><br><b style="color:#4f46e5">● Drive sumber pemulihan terhubung</b><br>'+escapeHtml(state.restoreEmail):'<br><br><b style="color:#64748b">● Drive sumber pemulihan belum dihubungkan</b>');var b=el('gsDriveConnect');if(b)b.textContent=state.connected?'Hubungkan ulang akun Google':'Hubungkan akun Google';var badge=el('gsDriveBadge');if(badge){badge.textContent=state.connected?'● Terhubung':'● Belum terhubung';badge.className='text-xs font-semibold rounded-full px-3 py-1 w-fit '+(state.connected?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800');}}catch(e){var s=el('gsDriveStatus');if(s)s.textContent=e.message;}}
  function renderButtonLabel(){var b=el('gsDriveToggle');if(b)b.innerHTML='<span style="font-size:19px">☁️</span><span>Google Drive <small style="display:block;font-size:10px;font-weight:500;opacity:.85">'+(state.connected?'Terhubung':'Belum terhubung')+'</small></span>';}
  function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  /* ===== OVERLAY PROGRESS 0-100% untuk Backup & Pulihkan Google Drive ===== */
@@ -62,8 +62,8 @@
   window.__gsDriveProgressActive=false;
  }
  window.gsDriveProgress={show:gpShow,set:gpSet,done:function(){gpFinish(true);},fail:function(m){gpFinish(false,m);},hide:function(){gpHide(true);}};
- function connect(){var pop=window.open('about:blank','gsDriveOAuth','width=560,height=700');api('/api/drive/oauth/start').then(function(r){if(!r.url)throw new Error('URL Google OAuth tidak diterima.');if(pop)pop.location.href=r.url;else window.location.href=r.url;}).catch(function(e){if(pop)pop.close();toast(e.message,'error');});}
- window.addEventListener('message',function(e){if(e.data&&e.data.type==='GURU_SMART_DRIVE_CONNECTED'){updateStatus();toast('Google Drive berhasil dihubungkan.','success');flushQueue();}});window.addEventListener('online',function(){flushQueue();});
+ function connect(){var pop=window.open('about:blank','gsDriveOAuth','width=560,height=700');api('/api/drive/oauth/start').then(function(r){if(!r.url)throw new Error('URL Google OAuth tidak diterima.');if(pop)pop.location.href=r.url;else window.location.href=r.url;}).catch(function(e){if(pop)pop.close();toast(e.message,'error');});}function connectRestore(){var pop=window.open('about:blank','gsDriveRestoreOAuth','width=560,height=700');api('/api/drive/oauth/start?purpose=restore').then(function(r){if(!r.url)throw new Error('URL Google OAuth tidak diterima.');if(pop)pop.location.href=r.url;else window.location.href=r.url;}).catch(function(e){if(pop)pop.close();toast(e.message,'error');});}
+ window.addEventListener('message',function(e){if(e.data&&e.data.type==='GURU_SMART_DRIVE_CONNECTED'){updateStatus();toast('Google Drive backup berhasil dihubungkan.','success');flushQueue();}if(e.data&&e.data.type==='GURU_SMART_DRIVE_RESTORE_CONNECTED'){updateStatus();toast('Google Drive sumber pemulihan berhasil dihubungkan.','success');}});window.addEventListener('online',function(){flushQueue();});
  var queueBusy=false;function queueKey(uid){return 'gs_drive_queue_'+uid;}async function flushQueue(){if(queueBusy||!state.connected)return;queueBusy=true;try{var s=await session();if(!s)return;var key=queueKey(s.user.id),q=[];try{q=JSON.parse(localStorage.getItem(key)||'[]');}catch(e){}while(q.length){try{await api('/api/drive/backup','POST',q[0]);q.shift();localStorage.setItem(key,JSON.stringify(q));state.last=new Date().toLocaleString('id-ID');}catch(e){console.warn('[GURU DRIVE] Antrean backup dipertahankan:',e.message);break;}}}finally{queueBusy=false;}}async function sendEvent(table,op,data,filters){if(!state.connected)return;try{var payload={table:table,op:op,data:data,filters:filters||[],timestamp:new Date().toISOString()};var size=JSON.stringify(payload).length;if(size>3500000){console.warn('[GURU DRIVE] Perubahan terlalu besar untuk backup langsung:',table);return;}var s=await session();if(!s)return;var key=queueKey(s.user.id),q=[];try{q=JSON.parse(localStorage.getItem(key)||'[]');}catch(e){}q.push(payload);if(q.length>300)q=q.slice(-300);localStorage.setItem(key,JSON.stringify(q));await flushQueue();}catch(e){console.warn('[GURU DRIVE] Backup tertunda/gagal:',e.message);}}
  function installQueryBackup(){if(!window.sb||!sb.from||sb.from.__gsDriveWrapped)return false;var original=sb.from.bind(sb);var wrapped=function(table){var q=original(table);var st={op:'select',values:null,filters:[]};var proxy=new Proxy(q,{get:function(target,prop){if(prop==='then')return function(resolve,reject){var write=['insert','upsert','update','delete'].includes(st.op);return target.then(function(result){if(write&&!window.__GS_DRIVE_SYNCING__){if(!result||!result.error){if(['insert','upsert'].includes(st.op))sendEvent(table,st.op,st.values,[]);else if(st.op==='update')sendEvent(table,'update',st.values,st.filters);else if(st.op==='delete')sendEvent(table,'delete',null,st.filters);}else if(canRestoreError(result.error)){sendEvent(table,st.op,st.values,st.filters);}}return result;}).catch(function(err){if(write&&!window.__GS_DRIVE_SYNCING__&&canRestoreError(err)){return sendEvent(table,st.op,st.values,st.filters).then(function(){throw err;});}throw err;}).then(resolve,reject);};var v=target[prop];if(typeof v!=='function')return v;return function(){var a=[].slice.call(arguments);if(['insert','upsert','update'].indexOf(String(prop))>=0){st.op=String(prop);st.values=a[0];}else if(prop==='delete')st.op='delete';else if(['eq','neq','gt','gte','lt','lte','is','in','contains','like','ilike'].includes(String(prop))&&a.length>1)st.filters.push({op:String(prop),column:a[0],value:a[1]});else if(prop==='match'&&a[0])Object.keys(a[0]).forEach(function(k){st.filters.push({op:'eq',column:k,value:a[0][k]});});var ret=v.apply(target,a);return ret===target?proxy:ret;};}});return proxy;};wrapped.__gsDriveWrapped=true;sb.from=wrapped;return true;}
  async function backupLocal(){
@@ -125,7 +125,10 @@
   }catch(e){gpFinish(false);toast('Backup gagal: '+e.message,'error');}
  }
  async function restoreDrive(){
-  if(!state.connected){toast('Hubungkan Google Drive terlebih dahulu.','warning');return;}
+  var useRestoreSource=state.restoreConnected;
+  if(!useRestoreSource&&!state.connected){toast('Hubungkan Google Drive backup atau Drive sumber pemulihan terlebih dahulu.','warning');return;}
+  if(useRestoreSource&&!confirm('Gunakan backup dari akun Google sumber pemulihan '+state.restoreEmail+'?'))return;
+  var driveSource=useRestoreSource?'restore':'backup';
   if(window.__gsDriveProgressActive)return;
   var sess=await session();if(!sess){toast('Sesi login tidak ditemukan.','error');return;}
   if(!window.sb||!sb.from||!sb.storage){toast('Koneksi database Supabase belum siap.','error');return;}
@@ -139,7 +142,7 @@
   var restoreProgressStarted=false,summary={tables:0,rows:0,files:0,filesSkipped:0,errors:[]};
   try{
    gpShow('Pemulihan Data Google Drive');gpSet(3,'Memeriksa backup Google Drive…','');
-   var result=await api('/api/drive/restore');
+   var result=await api('/api/drive/restore?source='+driveSource);
    var tables=result&&result.tables&&typeof result.tables==='object'?result.tables:null;
    if(!tables)throw new Error('Format hasil restore tidak valid.');
    var allowed=window.gsBackupTables.slice();
@@ -147,17 +150,23 @@
    var unknown=names.filter(function(n){return allowed.indexOf(n)<0;});
    if(unknown.length)throw new Error('Backup Google Drive memuat tabel yang tidak dikenal: '+unknown.join(', ')+'. Pemulihan dihentikan untuk mencegah penulisan tak terduga.');
    names=names.filter(function(n){return allowed.indexOf(n)>=0;});
-   var storageResult=await api('/api/drive/storage-list').catch(function(e){summary.errors.push('Daftar file lampiran: '+e.message);return {files:[]};});
+   var storageResult=await api('/api/drive/storage-list?source='+driveSource).catch(function(e){summary.errors.push('Daftar file lampiran: '+e.message);return {files:[]};});
    var files=storageResult&&Array.isArray(storageResult.files)?storageResult.files:[];
    if(storageResult&&storageResult.truncated)summary.errors.push('Daftar lampiran di Google Drive melebihi batas baca; sebagian file mungkin belum terdaftar.');
    /* Bila batas pemrosesan server tercapai, ambil setiap tabel secara terpisah. */
    if(result.truncated){
-    for(var ni=0;ni<names.length;ni++){
-     gpSet(5+7*(ni/Math.max(names.length,1)),'Membaca backup per tabel…',names[ni]);
-     var one=await api('/api/drive/restore?table='+encodeURIComponent(names[ni]));
-     if(one&&one.truncated)throw new Error('Backup tabel '+names[ni]+' melebihi batas baca. Belum ada data tabel yang dipulihkan; ulangi setelah backup dibagi menjadi beberapa snapshot.');
-     if(one&&one.tables&&Array.isArray(one.tables[names[ni]]))tables[names[ni]]=one.tables[names[ni]];
+    /* Hasil awal mungkin terpotong sebelum semua folder tabel sempat dibaca.
+       Ulangi pemindaian per nama tabel yang diizinkan, bukan hanya nama yang
+       kebetulan sudah muncul pada hasil parsial pertama. */
+    var retryNames=allowed.slice();
+    for(var ni=0;ni<retryNames.length;ni++){
+     var retryTable=retryNames[ni];
+     gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable);
+     var one=await api('/api/drive/restore?source='+driveSource+'&table='+encodeURIComponent(retryTable));
+     if(one&&one.truncated)throw new Error('Backup tabel '+retryTable+' melebihi batas baca. Belum ada data tabel yang dipulihkan; ulangi setelah backup dibagi menjadi beberapa snapshot.');
+     if(one&&one.tables&&Array.isArray(one.tables[retryTable])&&(one.tables[retryTable].length||!Array.isArray(tables[retryTable])))tables[retryTable]=one.tables[retryTable];
     }
+    names=Object.keys(tables).filter(function(n){return allowed.indexOf(n)>=0&&Array.isArray(tables[n])&&tables[n].length>0;});
    }
    /* Validasi struktur baris seperti restore JSON. */
    var totalRows=0;
@@ -165,7 +174,7 @@
    if(totalRows===0&&files.length===0){gpFinish(false,'Tidak ada data backup');toast('Tidak ditemukan data tabel atau file lampiran pada Google Drive. Data aplikasi tidak diubah.','warning');return;}
    gpHide(true);
    var tableSummary=names.map(function(t){return t+': '+tables[t].length;}).join('\n');
-   var okRestore=confirm('KONFIRMASI RESTORE DARI GOOGLE DRIVE\n\nSumber: '+(state.email||'Akun Google')+'\nTotal baris: '+totalRows+' dari '+names.length+' tabel\nFile lampiran: '+files.length+'\n\n'+tableSummary+'\n\nRestore akan melakukan upsert dan DAPAT MENIMPA data dengan ID sama pada akun Anda, persis seperti restore JSON. Buat backup terkini sebelum lanjut. Lanjutkan?');
+   var okRestore=confirm('KONFIRMASI RESTORE DARI GOOGLE DRIVE\n\nSumber: '+((useRestoreSource?state.restoreEmail:state.email)||'Akun Google')+'\nTotal baris: '+totalRows+' dari '+names.length+' tabel\nFile lampiran: '+files.length+'\n\n'+tableSummary+'\n\nRestore akan melakukan upsert dan DAPAT MENIMPA data dengan ID sama pada akun Anda, persis seperti restore JSON. Buat backup terkini sebelum lanjut. Lanjutkan?');
    if(!okRestore){try{gsAudit('RESTORE_CANCELLED','backup','google-drive','Pengguna membatalkan setelah pratinjau');}catch(eA){}toast('Restore dibatalkan; tidak ada data yang diimpor.','info');return;}
    restoreProgressStarted=true;
    window.gsRestoreProgress(0,'Menyiapkan pemulihan dari Google Drive...','Memulai restore dengan aman.');
@@ -174,7 +183,7 @@
     var preRestore=await window.gsBuildBackupObject();preRestore._meta.backup_reason='sebelum-restore-drive';await window.gsIdbSet(window.gsBackupKey(),preRestore);localStorage.setItem('gs_backup_last_'+currentUser.id,new Date().toISOString());gsAudit('PRE_RESTORE_SNAPSHOT_SUCCESS','backup','google-drive',preRestore._meta.total_rows+' baris');gsFormatBackupStatus();
    }catch(preErr){try{gsAudit('PRE_RESTORE_SNAPSHOT_FAILED','backup','google-drive',preErr.message||String(preErr));}catch(eA){}throw new Error('Restore dihentikan karena snapshot pengaman sebelum restore gagal: '+(preErr.message||preErr)+'. Tidak ada data yang diimpor.');}
    window.gsRestoreProgress(5,'Membuat snapshot pengaman...','Menyimpan salinan data saat ini sebelum restore.');
-   try{gsAudit('RESTORE_STARTED','backup','google-drive',totalRows+' baris; sumber '+(state.email||'Google Drive'));}catch(eA){}
+   try{gsAudit('RESTORE_STARTED','backup','google-drive',totalRows+' baris; sumber '+((useRestoreSource?state.restoreEmail:state.email)||'Google Drive'));}catch(eA){}
    window.gsRestoreProgress(10,'Memeriksa izin database...','Memastikan sesi dan izin tulis tersedia.');
    toast('Memeriksa izin tulis database...','info');
    var probe=await window.gsRlsProbe();
@@ -233,7 +242,7 @@
       try{
        var existing=await sb.storage.from(f.bucket).download(f.path);
        if(existing&&!existing.error){summary.filesSkipped++;continue;}
-       var fr=await fetch(API+'/api/drive/storage-file?id='+encodeURIComponent(f.id),{headers:{Authorization:'Bearer '+sess.access_token}});
+       var fr=await fetch(API+'/api/drive/storage-file?source='+driveSource+'&id='+encodeURIComponent(f.id),{headers:{Authorization:'Bearer '+sess.access_token}});
        if(!fr.ok)throw new Error('Gagal mengunduh dari Drive ('+fr.status+').');
        var blob=await fr.blob();
        var up=await sb.storage.from(f.bucket).upload(f.path,blob,{upsert:false,contentType:f.mimeType||blob.type||'application/octet-stream'});
@@ -248,7 +257,7 @@
    window.gsRestoreProgress(93,'Memeriksa hasil restore...','Memastikan tabel data selesai diproses.');
    var anyRls=false,anyBlind=0,anyRemap=0;
    for(var rr=0;rr<results.length;rr++){if(results[rr].rls&&results[rr].fail>0)anyRls=true;anyBlind+=results[rr].blind||0;anyRemap+=results[rr].remapped||0;}
-   var metaInfo='GURU SMART • Google Drive • '+(state.email||'Akun Google')+(result.truncated?' • (sebagian tabel dibaca per tabel)':'');
+   var metaInfo='GURU SMART • Google Drive • '+((useRestoreSource?state.restoreEmail:state.email)||'Akun Google')+(result.truncated?' • (sebagian tabel dibaca per tabel)':'');
    window.gsRestoreProgress(100,'Pemulihan selesai','Restore selesai diproses. Menampilkan ringkasan hasil...');
    window.gsShowImportSummary(results,verify,importedTotal,failTables,metaInfo,anyRls,anyBlind,anyRemap);
    try{gsAudit(failTables===0&&anyBlind===0?'RESTORE_DRIVE_SUCCESS':'RESTORE_DRIVE_PARTIAL','backup','google-drive',importedTotal+' berhasil; '+failTables+' tabel bermasalah; '+anyBlind+' tidak terbaca; '+summary.files+' file; '+summary.filesSkipped+' dilewati');}catch(eA){}
