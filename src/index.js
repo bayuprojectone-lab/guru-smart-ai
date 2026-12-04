@@ -336,11 +336,100 @@ async function driveBatchDownload(access, ids) {
   }
   return out;
 }
-async function driveRestore(request,env,user){try{const auth=await driveToken(user.id,env);const folders=JSON.parse(auth.row.folders_json||'{}');const tblParam=new URL(request.url).searchParams.get('table');const out={tables:{},restored_at:new Date().toISOString(),truncated:false};const tableKeys=Object.keys(folders).filter(t=>t.indexOf('storage__')!==0&&t.indexOf('category__')!==0&&(!tblParam||tblParam===t));let sr=0;const perTable=[];for(const table of tableKeys){const folder=folders[table];let pageToken='',files=[];for(let page=0;page<10;page++){if(sr>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}sr++;const q="'"+folder+"' in parents and trashed=false";const u='files?q='+encodeURIComponent(q)+'&orderBy=createdTime&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');const list=await driveApi(auth.access,u);files=files.concat(list.files||[]);pageToken=list.nextPageToken||'';if(!pageToken)break;}files.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||'')));perTable.push({table:table,files:files});}
-const replayEvent=(ev,rows)=>{const op=ev.operation;const d=ev.record_data;const arr=Array.isArray(d)?d:(d?[d]:[]);if(op==='snapshot'){return Array.isArray(d)?d:[];}if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}if(op==='update'){return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>{const v=row&&row[fl.column];return fl.op==='eq'?String(v??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(v)):true;});if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});}if(op==='delete'){return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));}return rows;};
-for(const tf of perTable){const files=tf.files;let rows=[];for(let i=0;i<files.length;i+=DRIVE_BATCH_SIZE){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;break;}const group=files.slice(i,i+DRIVE_BATCH_SIZE);sr++;let events=null;try{events=await driveBatchDownload(auth.access,group.map(f=>f.id));}catch(eB){console.warn('Batch Drive gagal, fallback per file:',eB);events=[];for(const f of group){if(sr>=DRIVE_SR_LIMIT){out.truncated=true;events.push(null);continue;}sr++;try{events.push(await driveApi(auth.access,'files/'+f.id+'?alt=media'));}catch(eF){console.warn('Skip backup file',f.id,eF);events.push(null);}}}for(let g=0;g<group.length;g++){const ev=events&&events[g];if(!ev||ev.error){console.warn('Skip backup file',group[g].id,ev&&ev.error?ev.error.message:'bagian batch kosong');continue;}try{rows=replayEvent(ev,rows)||rows;}catch(e){console.warn('Skip backup file',group[g].id,e);}}}out.tables[tf.table]=rows;}return response(out,200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
-async function driveStorageList(request,env,user){try{const auth=await driveToken(user.id,env);const folders=JSON.parse(auth.row.folders_json||'{}');const items=[];for(const key of Object.keys(folders)){if(key.indexOf('storage__')!==0)continue;const bucket=key.slice(9),folder=folders[key];const q="'"+folder+"' in parents and trashed=false";const list=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType,appProperties)');(list.files||[]).forEach(f=>{if(f.appProperties&&f.appProperties.gsOwner===user.id)items.push({id:f.id,name:f.name,mimeType:f.mimeType,bucket:f.appProperties.gsBucket||bucket,path:f.appProperties.gsPath||f.name});});}return response({files:items},200,safeOrigin(request,env));}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
-async function driveStorageFile(request,env,user){try{const auth=await driveToken(user.id,env);const id=new URL(request.url).searchParams.get('id');if(!id)return response({error:'ID file diperlukan.'},400,safeOrigin(request,env));const meta=await driveApi(auth.access,'files/'+encodeURIComponent(id)+'?fields=id,parents,mimeType,appProperties');const folders=JSON.parse(auth.row.folders_json||'{}');const allowed=Object.keys(folders).filter(k=>k.indexOf('storage__')===0).map(k=>folders[k]);if(!meta.parents||!meta.parents.some(p=>allowed.includes(p))||!meta.appProperties||meta.appProperties.gsOwner!==user.id)return response({error:'File bukan milik akun ini.'},403,safeOrigin(request,env));const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+auth.access}});if(!r.ok)return response({error:'File Drive tidak dapat dibaca.'},502,safeOrigin(request,env));return new Response(r.body,{status:200,headers:{'content-type':meta.mimeType||'application/octet-stream','cache-control':'no-store','access-control-allow-origin':safeOrigin(request,env),'access-control-allow-headers':'Authorization, Content-Type','content-disposition':'attachment'}});}catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}}
+async function driveRestore(request,env,user){
+ try{
+  const auth=await driveToken(user.id,env);
+  const url=new URL(request.url), wanted=url.searchParams.get('table');
+  const out={tables:{},restored_at:new Date().toISOString(),truncated:false,source_email:auth.row.connected_email||null};
+  const listFiles=async(q,fields)=>driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&orderBy=createdTime&fields='+encodeURIComponent(fields));
+  let roots=await listFiles("name='GURU SMART AI' and mimeType='application/vnd.google-apps.folder' and trashed=false",'files(id,name,mimeType)');
+  let rootId=auth.row.root_folder_id;
+  if(!rootId || !(roots.files||[]).some(f=>f.id===rootId)) rootId=(roots.files||[])[0]?.id||rootId;
+  if(!rootId) throw new Error('Folder GURU SMART AI tidak ditemukan pada Google Drive yang terhubung. Pastikan akun Drive yang benar sudah dihubungkan dan folder backup tersedia.');
+  const folders=[], queue=[{id:rootId,depth:0,name:'GURU SMART AI'}], seen=new Set([rootId]);
+  let listCalls=0;
+  while(queue.length){
+   const parent=queue.shift(); if(parent.depth>=3)continue;
+   if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
+   const child=await listFiles("'"+parent.id+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",'files(id,name,mimeType)');
+   for(const f of child.files||[]){if(seen.has(f.id))continue;seen.add(f.id);const item={id:f.id,name:f.name,depth:parent.depth+1};folders.push(item);queue.push(item);}
+  }
+  const groups=[];
+  for(const folder of folders){
+   if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
+   const found=await listFiles("'"+folder.id+"' in parents and trashed=false",'files(id,name,createdTime,mimeType)');
+   const files=(found.files||[]).filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
+   if(files.length)groups.push({folder,files});
+  }
+  const events=[];let requests=0;
+  for(const group of groups){
+   for(let i=0;i<group.files.length;i+=DRIVE_BATCH_SIZE){
+    if(requests>=DRIVE_SR_LIMIT){out.truncated=true;break;}
+    const batch=group.files.slice(i,i+DRIVE_BATCH_SIZE);requests++;
+    let vals=[];
+    try{vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));}
+    catch(e){vals=[];for(const f of batch){if(requests>=DRIVE_SR_LIMIT){out.truncated=true;vals.push(null);continue;}requests++;try{vals.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}catch(_){vals.push(null);}}}
+    for(let k=0;k<batch.length;k++){
+     let ev=vals&&vals[k];if(!ev||ev.error)continue;
+     if(typeof ev==='string'){try{ev=JSON.parse(ev)}catch(_){continue}}
+     const table=String(ev.table||group.folder.name||'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64);
+     if(!table||(wanted&&wanted!==table))continue;
+     events.push({table,ev,created:batch[k].createdTime||''});
+    }
+   }
+   if(out.truncated)break;
+  }
+  events.sort((a,b)=>String(a.created).localeCompare(String(b.created)));
+  const replay=(ev,rows)=>{
+   const op=ev.operation,d=ev.record_data,arr=Array.isArray(d)?d:(d?[d]:[]);
+   if(op==='snapshot')return Array.isArray(d)?d:[];
+   if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}
+   if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):true);if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
+   if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
+   return rows;
+  };
+  for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
+  return response(out,200,safeOrigin(request,env));
+ }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
+}
+async function driveStorageList(request,env,user){
+ try{
+  const auth=await driveToken(user.id,env), root=auth.row.root_folder_id;
+  const folders=new Set(root?[root]:[]), queue=root?[{id:root,depth:0}]:[];
+  let calls=0;const items=[];
+  while(queue.length&&calls<DRIVE_LIST_PAGES_MAX){
+   const parent=queue.shift();if(parent.depth>=3)continue;calls++;
+   const q="'"+parent.id+"' in parents and trashed=false";
+   const listed=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,name,mimeType,parents,appProperties)');
+   for(const f of listed.files||[]){
+    if(f.mimeType==='application/vnd.google-apps.folder'){if(!folders.has(f.id)){folders.add(f.id);queue.push({id:f.id,depth:parent.depth+1});}}
+    else if(f.appProperties&&(f.appProperties.gsBucket||f.appProperties.gsPath)){
+     items.push({id:f.id,name:f.name,mimeType:f.mimeType,bucket:f.appProperties.gsBucket||'Dokumen Pembelajaran',path:f.appProperties.gsPath||f.name});
+    }
+   }
+  }
+  return response({files:items,truncated:queue.length>0},200,safeOrigin(request,env));
+ }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
+}
+async function driveStorageFile(request,env,user){
+ try{
+  const auth=await driveToken(user.id,env), id=new URL(request.url).searchParams.get('id');
+  if(!id)return response({error:'ID file diperlukan.'},400,safeOrigin(request,env));
+  const meta=await driveApi(auth.access,'files/'+encodeURIComponent(id)+'?fields=id,parents,mimeType,appProperties');
+  const root=auth.row.root_folder_id, folders=new Set(root?[root]:[]), queue=root?[{id:root,depth:0}]:[];
+  let calls=0;
+  while(queue.length&&calls<DRIVE_LIST_PAGES_MAX){
+   const parent=queue.shift();if(parent.depth>=3)continue;calls++;
+   const q="'"+parent.id+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false";
+   const listed=await driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&fields=files(id,mimeType)');
+   for(const f of listed.files||[])if(!folders.has(f.id)){folders.add(f.id);queue.push({id:f.id,depth:parent.depth+1});}
+  }
+  if(!meta.parents||!meta.parents.some(p=>folders.has(p))||!meta.appProperties||!meta.appProperties.gsBucket)return response({error:'File bukan bagian dari folder backup GURU SMART AI pada Drive yang terhubung.'},403,safeOrigin(request,env));
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+auth.access}});
+  if(!r.ok)return response({error:'File Drive tidak dapat dibaca.'},502,safeOrigin(request,env));
+  return new Response(r.body,{status:200,headers:{'content-type':meta.mimeType||'application/octet-stream','cache-control':'no-store','access-control-allow-origin':safeOrigin(request,env),'access-control-allow-headers':'Authorization, Content-Type','content-disposition':'attachment'}});
+ }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
+}
 async function driveStatus(request,env,user){const r=await env.DB.prepare('SELECT connected_email,root_folder_id,connected_at FROM drive_connections WHERE user_id=?').bind(user.id).first();const logs=await env.DB.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS last_backup FROM drive_backup_log WHERE user_id=? AND status=\'ok\'').bind(user.id).first();return response({connected:!!r,email:r&&r.connected_email||null,folder_id:r&&r.root_folder_id||null,connected_at:r&&r.connected_at||null,backup_count:logs&&logs.total||0,last_backup:logs&&logs.last_backup||null},200,safeOrigin(request,env));}
 
 
