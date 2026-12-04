@@ -315,8 +315,8 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
    Semantik pemutaran peristiwa (urutan createdTime, operasi snapshot/insert/
    upsert/update/delete) tidak berubah sama sekali. */
 const DRIVE_BATCH_SIZE = 50;   /* file per batch request Google (aman utk Drive API) */
-const DRIVE_SR_LIMIT = 10;     /* batch unduh; sisakan anggaran untuk listing folder (total < 50) */
-const DRIVE_LIST_PAGES_MAX = 36; /* sisakan kuota untuk refresh token, pencarian root, dan batch unduh */
+const DRIVE_SR_LIMIT = 30;     /* anggaran batch/unduh per invokasi (total < 50 dgn listing) */
+const DRIVE_LIST_PAGES_MAX = 10;
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
   let body = '';
@@ -341,58 +341,86 @@ async function driveRestore(request,env,user){
   const auth=await driveToken(user.id,env);
   const url=new URL(request.url), wanted=url.searchParams.get('table');
   const out={tables:{},restored_at:new Date().toISOString(),truncated:false,source_email:auth.row.connected_email||null};
-  const listFiles=async(q,fields)=>driveApi(auth.access,'files?q='+encodeURIComponent(q)+'&pageSize=1000&orderBy=createdTime&fields='+encodeURIComponent(fields));
-  let roots=await listFiles("name='GURU SMART AI' and mimeType='application/vnd.google-apps.folder' and trashed=false",'files(id,name,mimeType)');
-  let rootId=auth.row.root_folder_id;
-  if(!rootId || !(roots.files||[]).some(f=>f.id===rootId)) rootId=(roots.files||[])[0]?.id||rootId;
-  if(!rootId) throw new Error('Folder GURU SMART AI tidak ditemukan pada Google Drive yang terhubung. Pastikan akun Drive yang benar sudah dihubungkan dan folder backup tersedia.');
-  const folders=[], queue=[{id:rootId,depth:0,name:'GURU SMART AI'}], seen=new Set([rootId]);
-  const foldersWithChildren=new Set();
-  let listCalls=0;
-  /* Struktur backup aplikasi: GURU SMART AI / kategori / nama_tabel / file.json.
-     Jangan habiskan jatah request dengan memeriksa isi folder tabel sebagai
-     folder induk. Cukup telusuri root dan folder kategori (maksimal depth 2). */
-  while(queue.length){
-   const parent=queue.shift(); if(parent.depth>=2)continue;
-   if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
-   const child=await listFiles("'"+parent.id+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",'files(id,name,mimeType)');
-   const children=child.files||[];
-   if(children.length)foldersWithChildren.add(parent.id);
-   for(const f of children){if(seen.has(f.id))continue;seen.add(f.id);const item={id:f.id,name:f.name,depth:parent.depth+1};folders.push(item);queue.push(item);}
-  }
-  const groups=[];
-  /* File backup berada pada folder daun (umumnya folder nama tabel). Folder
-     kategori yang memiliki subfolder dilewati agar request tidak terbuang. */
-  const scanFolders=folders.filter(folder=>!foldersWithChildren.has(folder.id) && (!wanted || folder.name===wanted));
-  for(const folder of scanFolders){
-   if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
-   const found=await listFiles("'"+folder.id+"' in parents and trashed=false",'files(id,name,createdTime,mimeType)');
-   const files=(found.files||[]).filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
-   if(files.length)groups.push({folder,files});
-  }
-  const events=[];let requests=0;
-  for(const group of groups){
-   for(let i=0;i<group.files.length;i+=DRIVE_BATCH_SIZE){
-    if(requests>=DRIVE_SR_LIMIT){out.truncated=true;break;}
-    const batch=group.files.slice(i,i+DRIVE_BATCH_SIZE);requests++;
-    let vals=[];
-    try{vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));}
-    catch(e){vals=[];for(const f of batch){if(requests>=DRIVE_SR_LIMIT){out.truncated=true;vals.push(null);continue;}requests++;try{vals.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}catch(_){vals.push(null);}}}
-    for(let k=0;k<batch.length;k++){
-     let ev=vals&&vals[k];if(!ev||ev.error)continue;
-     if(typeof ev==='string'){try{ev=JSON.parse(ev)}catch(_){continue}}
-     const table=String(ev.table||group.folder.name||'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64);
-     if(!table||(wanted&&wanted!==table))continue;
-     events.push({table,ev,created:batch[k].createdTime||''});
+  const fields='files(id,name,createdTime,mimeType,parents),nextPageToken';
+  const foldersMap=(()=>{try{return JSON.parse(auth.row.folders_json||'{}')}catch(_){return {}}})();
+  /* BackupDriveEvent menyimpan ID folder setiap tabel di folders_json.
+     Gunakan ID tersebut agar tidak menghabiskan kuota subrequest dengan
+     menelusuri satu per satu folder kategori dan folder tabel. */
+  let tableFolders=Object.entries(foldersMap).filter(([name,id])=>
+    !name.startsWith('category__')&&!name.startsWith('storage__')&&
+    /^[A-Za-z0-9_-]{1,128}$/.test(String(id||''))&&
+    (!wanted||name===wanted)
+  );
+  const files=[];
+  const listQuery=async(q,pageToken)=>{
+   let path='files?q='+encodeURIComponent(q)+'&pageSize=1000&orderBy=createdTime&fields='+encodeURIComponent(fields);
+   if(pageToken)path+='&pageToken='+encodeURIComponent(pageToken);
+   return driveApi(auth.access,path);
+  };
+  if(tableFolders.length){
+   /* Drive API mendukung OR pada parent query; satu daftar dapat membaca
+      file dari banyak folder tabel sekaligus. Batasi jumlah ID per query
+      agar URL tetap wajar, lalu ikuti pageToken bila hasilnya besar. */
+   for(let i=0;i<tableFolders.length;i+=40){
+    const chunk=tableFolders.slice(i,i+40);
+    const parentExpr=chunk.map(([,id])=>"'"+id+"' in parents").join(' or ');
+    let token=null,pages=0;
+    do{
+     const listed=await listQuery('('+parentExpr+') and trashed=false',token);
+     files.push(...(listed.files||[]));
+     token=listed.nextPageToken||null;pages++;
+     if(token&&pages>=5){out.truncated=true;break;}
+    }while(token);
+    if(out.truncated)break;
+   }
+  }else{
+   /* Kompatibilitas untuk backup lama yang belum memiliki pemetaan folder tabel. */
+   const rootId=auth.row.root_folder_id;
+   if(!rootId)throw new Error('Folder GURU SMART AI belum tercatat pada koneksi Drive ini. Hubungkan akun Drive yang menyimpan backup.');
+   const queue=[{id:rootId,depth:0}],seen=new Set([rootId]);
+   let listCalls=0;
+   while(queue.length&&listCalls<15){
+    const parent=queue.shift();
+    const child=await listQuery("'"+parent.id+"' in parents and trashed=false",null);listCalls++;
+    for(const f of child.files||[]){
+     if(f.mimeType==='application/vnd.google-apps.folder'&&parent.depth<3&&!seen.has(f.id)){
+      seen.add(f.id);queue.push({id:f.id,depth:parent.depth+1});
+     }else if(f.mimeType!=='application/vnd.google-apps.folder')files.push(f);
     }
    }
-   if(out.truncated)break;
+   if(queue.length)out.truncated=true;
+  }
+  const dataFiles=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
+  const events=[];let requests=0;
+  for(let i=0;i<dataFiles.length;i+=DRIVE_BATCH_SIZE){
+   if(requests>=DRIVE_SR_LIMIT){out.truncated=true;break;}
+   const batch=dataFiles.slice(i,i+DRIVE_BATCH_SIZE);requests++;
+   let vals=[];
+   try{vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));}
+   catch(e){
+    vals=[];
+    for(const f of batch){
+     if(requests>=DRIVE_SR_LIMIT){out.truncated=true;vals.push(null);continue;}
+     requests++;
+     try{vals.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}catch(_){vals.push(null);}
+    }
+   }
+   for(let k=0;k<batch.length;k++){
+    let ev=vals&&vals[k];if(!ev||ev.error)continue;
+    if(typeof ev==='string'){try{ev=JSON.parse(ev)}catch(_){continue}}
+    if(!ev||typeof ev!=='object'||!ev.table||!Object.prototype.hasOwnProperty.call(ev,'operation'))continue;
+    const table=String(ev.table).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64);
+    if(!table||(wanted&&wanted!==table))continue;
+    events.push({table,ev,created:batch[k].createdTime||''});
+   }
   }
   events.sort((a,b)=>String(a.created).localeCompare(String(b.created)));
   const replay=(ev,rows)=>{
    const op=ev.operation,d=ev.record_data,arr=Array.isArray(d)?d:(d?[d]:[]);
    if(op==='snapshot')return Array.isArray(d)?d:[];
-   if(op==='insert'||op==='upsert'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}
+   if(op==='insert'||op==='upsert'){
+    for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;
+   }
    if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):true);if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
    if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
    return rows;
