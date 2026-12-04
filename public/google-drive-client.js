@@ -152,18 +152,12 @@
    if(storageResult&&storageResult.truncated)summary.errors.push('Daftar lampiran di Google Drive melebihi batas baca; sebagian file mungkin belum terdaftar.');
    /* Bila batas pemrosesan server tercapai, ambil setiap tabel secara terpisah. */
    if(result.truncated){
-    /* Hasil awal mungkin terpotong sebelum semua folder tabel sempat dibaca.
-       Ulangi pemindaian per nama tabel yang diizinkan, bukan hanya nama yang
-       kebetulan sudah muncul pada hasil parsial pertama. */
-    var retryNames=allowed.slice();
-    for(var ni=0;ni<retryNames.length;ni++){
-     var retryTable=retryNames[ni];
-     gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable);
-     var one=await api('/api/drive/restore?table='+encodeURIComponent(retryTable));
-     if(one&&one.truncated)throw new Error('Backup tabel '+retryTable+' melebihi batas baca. Belum ada data tabel yang dipulihkan; ulangi setelah backup dibagi menjadi beberapa snapshot.');
-     if(one&&one.tables&&Array.isArray(one.tables[retryTable])&&(one.tables[retryTable].length||!Array.isArray(tables[retryTable])))tables[retryTable]=one.tables[retryTable];
+    for(var ni=0;ni<names.length;ni++){
+     gpSet(5+7*(ni/Math.max(names.length,1)),'Membaca backup per tabel…',names[ni]);
+     var one=await api('/api/drive/restore?table='+encodeURIComponent(names[ni]));
+     if(one&&one.truncated)throw new Error('Backup tabel '+names[ni]+' melebihi batas baca. Belum ada data tabel yang dipulihkan; ulangi setelah backup dibagi menjadi beberapa snapshot.');
+     if(one&&one.tables&&Array.isArray(one.tables[names[ni]]))tables[names[ni]]=one.tables[names[ni]];
     }
-    names=Object.keys(tables).filter(function(n){return allowed.indexOf(n)>=0&&Array.isArray(tables[n])&&tables[n].length>0;});
    }
    /* Validasi struktur baris seperti restore JSON. */
    var totalRows=0;
