@@ -315,8 +315,8 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
    Semantik pemutaran peristiwa (urutan createdTime, operasi snapshot/insert/
    upsert/update/delete) tidak berubah sama sekali. */
 const DRIVE_BATCH_SIZE = 50;   /* file per batch request Google (aman utk Drive API) */
-const DRIVE_SR_LIMIT = 30;     /* anggaran batch/unduh per invokasi (total < 50 dgn listing) */
-const DRIVE_LIST_PAGES_MAX = 10;
+const DRIVE_SR_LIMIT = 10;     /* batch unduh; sisakan anggaran untuk listing folder (total < 50) */
+const DRIVE_LIST_PAGES_MAX = 36; /* sisakan kuota untuk refresh token, pencarian root, dan batch unduh */
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
   let body = '';
@@ -347,15 +347,24 @@ async function driveRestore(request,env,user){
   if(!rootId || !(roots.files||[]).some(f=>f.id===rootId)) rootId=(roots.files||[])[0]?.id||rootId;
   if(!rootId) throw new Error('Folder GURU SMART AI tidak ditemukan pada Google Drive yang terhubung. Pastikan akun Drive yang benar sudah dihubungkan dan folder backup tersedia.');
   const folders=[], queue=[{id:rootId,depth:0,name:'GURU SMART AI'}], seen=new Set([rootId]);
+  const foldersWithChildren=new Set();
   let listCalls=0;
+  /* Struktur backup aplikasi: GURU SMART AI / kategori / nama_tabel / file.json.
+     Jangan habiskan jatah request dengan memeriksa isi folder tabel sebagai
+     folder induk. Cukup telusuri root dan folder kategori (maksimal depth 2). */
   while(queue.length){
-   const parent=queue.shift(); if(parent.depth>=3)continue;
+   const parent=queue.shift(); if(parent.depth>=2)continue;
    if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
    const child=await listFiles("'"+parent.id+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",'files(id,name,mimeType)');
-   for(const f of child.files||[]){if(seen.has(f.id))continue;seen.add(f.id);const item={id:f.id,name:f.name,depth:parent.depth+1};folders.push(item);queue.push(item);}
+   const children=child.files||[];
+   if(children.length)foldersWithChildren.add(parent.id);
+   for(const f of children){if(seen.has(f.id))continue;seen.add(f.id);const item={id:f.id,name:f.name,depth:parent.depth+1};folders.push(item);queue.push(item);}
   }
   const groups=[];
-  for(const folder of folders){
+  /* File backup berada pada folder daun (umumnya folder nama tabel). Folder
+     kategori yang memiliki subfolder dilewati agar request tidak terbuang. */
+  const scanFolders=folders.filter(folder=>!foldersWithChildren.has(folder.id) && (!wanted || folder.name===wanted));
+  for(const folder of scanFolders){
    if(listCalls>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;} listCalls++;
    const found=await listFiles("'"+folder.id+"' in parents and trashed=false",'files(id,name,createdTime,mimeType)');
    const files=(found.files||[]).filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
