@@ -1,4 +1,4 @@
-const VERSION = "3.1.0-production-hardening";
+const VERSION = "3.2.0-auto-drive-per-user";
 const LEGACY_TABLES = new Set(["users", "avatars", "kuis_buzzer"]);
 const TABLE_RE = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 
@@ -463,6 +463,7 @@ async function driveRestore(request,env,user){
     for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;
    }
    if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):true);if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
+   if(op==='archive_delete'){for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id!=null?x.id:'')===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;}
    if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
    return rows;
   };
