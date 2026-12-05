@@ -343,7 +343,7 @@ async function driveRestore(request,env,user){
   const wanted=url.searchParams.get('table');
   const cursorRaw=Number(url.searchParams.get('cursor')||0);
   const cursor=Number.isSafeInteger(cursorRaw)&&cursorRaw>0?cursorRaw:0;
-  const out={tables:{},restored_at:new Date().toISOString(),truncated:false,next_cursor:null,source_email:auth.row.connected_email||null};
+  const out={tables:{},reset_tables:[],restored_at:new Date().toISOString(),truncated:false,next_cursor:null,source_email:auth.row.connected_email||null};
   const fields='files(id,name,createdTime,mimeType,parents),nextPageToken';
   const foldersMap=(()=>{try{return JSON.parse(auth.row.folders_json||'{}')}catch(_){return {}}})();
   /* BackupDriveEvent menyimpan ID folder setiap tabel di folders_json.
@@ -454,7 +454,7 @@ async function driveRestore(request,env,user){
    if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
    return rows;
   };
-  for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
+  for(const item of events){if(item.ev.operation==='snapshot'&&!out.reset_tables.includes(item.table))out.reset_tables.push(item.table);out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);}
   if(out.next_cursor!==null)out.truncated=true;
   return response(out,200,safeOrigin(request,env));
  }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
