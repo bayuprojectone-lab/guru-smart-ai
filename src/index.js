@@ -362,6 +362,7 @@ async function driveRestore(request,env,user){
   let listPath='files?q='+encodeURIComponent(q)+'&pageSize=1000&orderBy=name&includeItemsFromAllDrives=true&supportsAllDrives=true&fields='+encodeURIComponent(fields);
   if(requestedPageToken)listPath+='&pageToken='+encodeURIComponent(requestedPageToken);
   const listed=await driveApi(auth.access,listPath);
+  const files=[];
   files.push(...(listed.files||[]));
   if(listed.nextPageToken)out.next_page_token=listed.nextPageToken;
   const dataFiles=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
