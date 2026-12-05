@@ -153,18 +153,34 @@
    var storageResult=await api('/api/drive/storage-list?source='+driveSource).catch(function(e){summary.errors.push('Daftar file lampiran: '+e.message);return {files:[]};});
    var files=storageResult&&Array.isArray(storageResult.files)?storageResult.files:[];
    if(storageResult&&storageResult.truncated)summary.errors.push('Daftar lampiran di Google Drive melebihi batas baca; sebagian file mungkin belum terdaftar.');
-   /* Bila batas pemrosesan server tercapai, ambil setiap tabel secara terpisah. */
+   /* Baca setiap tabel dalam beberapa jendela cursor. `truncated` dengan
+      `next_cursor` berarti masih ada halaman, bukan kegagalan. */
    if(result.truncated){
-    /* Hasil awal mungkin terpotong sebelum semua folder tabel sempat dibaca.
-       Ulangi pemindaian per nama tabel yang diizinkan, bukan hanya nama yang
-       kebetulan sudah muncul pada hasil parsial pertama. */
     var retryNames=allowed.slice();
     for(var ni=0;ni<retryNames.length;ni++){
-     var retryTable=retryNames[ni];
-     gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable);
-     var one=await api('/api/drive/restore?source='+driveSource+'&table='+encodeURIComponent(retryTable));
-     if(one&&one.truncated)throw new Error('Backup tabel '+retryTable+' melebihi batas baca. Belum ada data tabel yang dipulihkan; ulangi setelah backup dibagi menjadi beberapa snapshot.');
-     if(one&&one.tables&&Array.isArray(one.tables[retryTable])&&(one.tables[retryTable].length||!Array.isArray(tables[retryTable])))tables[retryTable]=one.tables[retryTable];
+     var retryTable=retryNames[ni],cursor=null,merged=new Map(),page=0,seenRows=false;
+     do{
+      var endpoint='/api/drive/restore?source='+driveSource+'&table='+encodeURIComponent(retryTable);
+      if(cursor!==null)endpoint+='&cursor='+encodeURIComponent(cursor);
+      var one=await api(endpoint);
+      if(!one||!one.tables||typeof one.tables!=='object')throw new Error('Respons halaman backup tabel '+retryTable+' tidak valid.');
+      if(Array.isArray(one.reset_tables)&&one.reset_tables.indexOf(retryTable)>=0)merged.clear();
+      var pageRows=Array.isArray(one.tables[retryTable])?one.tables[retryTable]:[];
+      for(var ri=0;ri<pageRows.length;ri++){
+       var row=pageRows[ri],key=row&&row.id!=null?'id:'+String(row.id):'page:'+page+':row:'+ri;
+       merged.set(key,row);
+      }
+      seenRows=seenRows||pageRows.length>0;
+      page++;
+      gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable+' • bagian '+page+' • '+merged.size+' baris');
+      if(one.next_cursor!==null&&one.next_cursor!==undefined){
+       cursor=one.next_cursor;
+      }else{
+       if(one.truncated)throw new Error('Batas baca server tercapai pada tabel '+retryTable+'. Coba lagi setelah koneksi stabil.');
+       cursor=null;
+      }
+     }while(cursor!==null);
+     if(seenRows||!Array.isArray(tables[retryTable]))tables[retryTable]=Array.from(merged.values());
     }
     names=Object.keys(tables).filter(function(n){return allowed.indexOf(n)>=0&&Array.isArray(tables[n])&&tables[n].length>0;});
    }
