@@ -316,7 +316,7 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
    upsert/update/delete) tidak berubah sama sekali. */
 const DRIVE_BATCH_SIZE = 100;  /* lebih banyak file per satu batch request Google */
 const DRIVE_SR_LIMIT = 40;     /* maksimal 40 request batch; sisakan ruang untuk listing Drive */
-const DRIVE_LIST_PAGES_MAX = 10;
+const DRIVE_LIST_PAGES_MAX = 100;
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
   let body = '';
@@ -341,7 +341,9 @@ async function driveRestore(request,env,user){
   const url=new URL(request.url),source=url.searchParams.get('source')==='restore'?'restore':'backup';
   const auth=await driveToken(user.id,env,source);
   const wanted=url.searchParams.get('table');
-  const out={tables:{},restored_at:new Date().toISOString(),truncated:false,source_email:auth.row.connected_email||null};
+  const cursorRaw=Number(url.searchParams.get('cursor')||0);
+  const cursor=Number.isSafeInteger(cursorRaw)&&cursorRaw>0?cursorRaw:0;
+  const out={tables:{},restored_at:new Date().toISOString(),truncated:false,next_cursor:null,source_email:auth.row.connected_email||null};
   const fields='files(id,name,createdTime,mimeType,parents),nextPageToken';
   const foldersMap=(()=>{try{return JSON.parse(auth.row.folders_json||'{}')}catch(_){return {}}})();
   /* BackupDriveEvent menyimpan ID folder setiap tabel di folders_json.
@@ -370,7 +372,7 @@ async function driveRestore(request,env,user){
      const listed=await listQuery('('+parentExpr+') and trashed=false',token);
      files.push(...(listed.files||[]));
      token=listed.nextPageToken||null;pages++;
-     if(token&&pages>=5){out.truncated=true;break;}
+     if(token&&pages>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}
     }while(token);
     if(out.truncated)break;
    }
@@ -392,10 +394,16 @@ async function driveRestore(request,env,user){
    if(queue.length)out.truncated=true;
   }
   const dataFiles=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
+  /* Restore bertahap: setiap request membaca jendela file yang berbeda.
+     Klien menggabungkan hasil berdasarkan ID sehingga tabel besar tidak
+     gagal hanya karena jumlah event backup melebihi satu batas Worker. */
+  const WINDOW=DRIVE_BATCH_SIZE*DRIVE_SR_LIMIT;
+  const windowFiles=dataFiles.slice(cursor,cursor+WINDOW);
+  if(cursor+WINDOW<dataFiles.length)out.next_cursor=cursor+WINDOW;
   const events=[];let requests=0;
-  for(let i=0;i<dataFiles.length;i+=DRIVE_BATCH_SIZE){
+  for(let i=0;i<windowFiles.length;i+=DRIVE_BATCH_SIZE){
    if(requests>=DRIVE_SR_LIMIT){out.truncated=true;break;}
-   const batch=dataFiles.slice(i,i+DRIVE_BATCH_SIZE);requests++;
+   const batch=windowFiles.slice(i,i+DRIVE_BATCH_SIZE);requests++;
    let vals=[];
    try{vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));}
    catch(e){
@@ -447,6 +455,7 @@ async function driveRestore(request,env,user){
    return rows;
   };
   for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
+  if(out.next_cursor!==null)out.truncated=true;
   return response(out,200,safeOrigin(request,env));
  }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
 }
