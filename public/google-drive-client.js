@@ -153,36 +153,53 @@
    var storageResult=await api('/api/drive/storage-list?source='+driveSource).catch(function(e){summary.errors.push('Daftar file lampiran: '+e.message);return {files:[]};});
    var files=storageResult&&Array.isArray(storageResult.files)?storageResult.files:[];
    if(storageResult&&storageResult.truncated)summary.errors.push('Daftar lampiran di Google Drive melebihi batas baca; sebagian file mungkin belum terdaftar.');
-   /* Baca setiap tabel dalam beberapa jendela cursor. `truncated` dengan
-      `next_cursor` berarti masih ada halaman, bukan kegagalan. */
+   /* Baca tiap tabel per halaman. Event mentah dikumpulkan dahulu agar
+      snapshot/insert/update/delete direplay berurutan melintasi semua halaman. */
    if(result.truncated){
-    var retryNames=allowed.slice();
+    var retryNames=allowed.slice(),allEvents=[];
     for(var ni=0;ni<retryNames.length;ni++){
-     var retryTable=retryNames[ni],cursor=null,merged=new Map(),page=0,seenRows=false;
+     var retryTable=retryNames[ni],cursor=null,pageToken=null,page=0;
      do{
       var endpoint='/api/drive/restore?source='+driveSource+'&table='+encodeURIComponent(retryTable);
+      if(pageToken!==null)endpoint+='&page_token='+encodeURIComponent(pageToken);
       if(cursor!==null)endpoint+='&cursor='+encodeURIComponent(cursor);
       var one=await api(endpoint);
       if(!one||!one.tables||typeof one.tables!=='object')throw new Error('Respons halaman backup tabel '+retryTable+' tidak valid.');
-      if(Array.isArray(one.reset_tables)&&one.reset_tables.indexOf(retryTable)>=0)merged.clear();
-      var pageRows=Array.isArray(one.tables[retryTable])?one.tables[retryTable]:[];
-      for(var ri=0;ri<pageRows.length;ri++){
-       var row=pageRows[ri],key=row&&row.id!=null?'id:'+String(row.id):'page:'+page+':row:'+ri;
-       merged.set(key,row);
+      if(Array.isArray(one.event_stream)){
+       one.event_stream.forEach(function(item){if(item&&item.table===retryTable&&item.event)allEvents.push(item);});
+      }else if(Array.isArray(one.tables[retryTable])){
+       /* Kompatibilitas dengan Worker versi lama: hanya dapat memakai snapshot
+          hasil lama jika tidak ada event stream dari server. */
+       if(page===0)tables[retryTable]=one.tables[retryTable];
       }
-      seenRows=seenRows||pageRows.length>0;
       page++;
-      gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable+' • bagian '+page+' • '+merged.size+' baris');
-      if(one.next_cursor!==null&&one.next_cursor!==undefined){
-       cursor=one.next_cursor;
-      }else{
-       if(one.truncated)throw new Error('Batas baca server tercapai pada tabel '+retryTable+'. Coba lagi setelah koneksi stabil.');
-       cursor=null;
+      gpSet(5+7*(ni/Math.max(retryNames.length,1)),'Membaca backup per tabel…',retryTable+' • bagian '+page+' • '+allEvents.length+' event');
+      if(one.next_cursor!==null&&one.next_cursor!==undefined){cursor=one.next_cursor;}
+      else if(one.next_page_token){cursor=null;pageToken=one.next_page_token;}
+      else{
+       if(one.truncated)throw new Error('Batas baca server tercapai pada tabel '+retryTable+'. Server belum memberikan cursor lanjutan.');
+       cursor=null;pageToken=null;
       }
      }while(cursor!==null);
-     if(seenRows||!Array.isArray(tables[retryTable]))tables[retryTable]=Array.from(merged.values());
     }
-    names=Object.keys(tables).filter(function(n){return allowed.indexOf(n)>=0&&Array.isArray(tables[n])&&tables[n].length>0;});
+    if(allEvents.length){
+     allEvents.sort(function(a,b){return String(a.created||'').localeCompare(String(b.created||''));});
+     var rebuilt={};
+     allEvents.forEach(function(item){
+      var ev=item.event,table=item.table,rows=rebuilt[table]||[],op=ev.operation,d=ev.record_data,arr=Array.isArray(d)?d:(d?[d]:[]);
+      if(op==='snapshot'){rows=Array.isArray(d)?d.slice():[];}
+      else if(op==='insert'||op==='upsert'){
+       arr.forEach(function(row){var id=row&&row.id!=null?String(row.id):null;var ix=id===null?-1:rows.findIndex(function(x){return x&&x.id!=null&&String(x.id)===id;});if(ix>=0)rows[ix]=row;else rows.push(row);});
+      }else if(op==='update'){
+       rows=rows.map(function(row){var ok=(ev.filters||[]).every(function(fl){if(fl.op==='eq')return String((row&&row[fl.column])==null?'':row[fl.column])===String(fl.value==null?'':fl.value);if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(function(x){return String(x)===String(row&&row[fl.column]);});return true;});if(!ok)return row;var merged=Object.assign({},row,d||{});if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
+      }else if(op==='delete'){
+       rows=rows.filter(function(row){return !((ev.filters||[]).every(function(fl){if(fl.op==='eq')return String((row&&row[fl.column])==null?'':row[fl.column])===String(fl.value==null?'':fl.value);if(fl.op==='in'&&Array.isArray(fl.value))return fl.value.some(function(x){return String(x)===String(row&&row[fl.column]);});return false;}));});
+      }
+      rebuilt[table]=rows;
+     });
+     Object.keys(rebuilt).forEach(function(t){tables[t]=rebuilt[t];});
+    }
+    names=Object.keys(tables).filter(function(n){return allowed.indexOf(n)>=0&&Array.isArray(tables[n]);});
    }
    /* Validasi struktur baris seperti restore JSON. */
    var totalRows=0;
