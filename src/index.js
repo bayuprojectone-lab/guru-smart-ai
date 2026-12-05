@@ -314,8 +314,8 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
       hasil yang sudah terkumpul tetap dikembalikan dengan flag "truncated".
    Semantik pemutaran peristiwa (urutan createdTime, operasi snapshot/insert/
    upsert/update/delete) tidak berubah sama sekali. */
-const DRIVE_BATCH_SIZE = 100;  /* lebih banyak file per satu batch request Google */
-const DRIVE_SR_LIMIT = 40;     /* maksimal 40 request batch; sisakan ruang untuk listing Drive */
+const DRIVE_BATCH_SIZE = 50;  /* batch lebih kecil agar respons stabil */
+const DRIVE_SR_LIMIT = 20;     /* sisakan kuota subrequest untuk auth, listing, dan D1 */
 const DRIVE_LIST_PAGES_MAX = 100;
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
@@ -343,9 +343,15 @@ async function driveRestore(request,env,user){
   const wanted=url.searchParams.get('table');
   const cursorRaw=Number(url.searchParams.get('cursor')||0);
   const cursor=Number.isSafeInteger(cursorRaw)&&cursorRaw>0?cursorRaw:0;
-  const out={tables:{},reset_tables:[],restored_at:new Date().toISOString(),truncated:false,next_cursor:null,source_email:auth.row.connected_email||null};
+  const out={tables:{},restored_at:new Date().toISOString(),truncated:false,next_cursor:null,source_email:auth.row.connected_email||null};
   const fields='files(id,name,createdTime,mimeType,parents),nextPageToken';
   const foldersMap=(()=>{try{return JSON.parse(auth.row.folders_json||'{}')}catch(_){return {}}})();
+  /* Request awal hanya menjadi pemicu. Pembacaan data dilakukan per tabel agar
+     satu Worker tidak perlu memindai seluruh folder dan seluruh tabel sekaligus. */
+  if(!wanted){
+   return response({tables:{},restored_at:out.restored_at,truncated:true,next_cursor:null,next_page_token:null,source_email:out.source_email},200,safeOrigin(request,env));
+  }
+  const requestedPageToken=url.searchParams.get('page_token')||null;
   /* BackupDriveEvent menyimpan ID folder setiap tabel di folders_json.
      Gunakan ID tersebut agar tidak menghabiskan kuota subrequest dengan
      menelusuri satu per satu folder kategori dan folder tabel. */
@@ -361,23 +367,18 @@ async function driveRestore(request,env,user){
    return driveApi(auth.access,path);
   };
   if(tableFolders.length){
-   /* Drive API mendukung OR pada parent query; satu daftar dapat membaca
-      file dari banyak folder tabel sekaligus. Batasi jumlah ID per query
-      agar URL tetap wajar, lalu ikuti pageToken bila hasilnya besar. */
+   /* Satu halaman metadata Google Drive per invokasi. Token halaman dikirim
+      kembali ke klien sehingga folder berisi puluhan ribu event tetap terbaca
+      tanpa menumpuk subrequest dalam satu Worker. */
    for(let i=0;i<tableFolders.length;i+=40){
     const chunk=tableFolders.slice(i,i+40);
     const parentExpr=chunk.map(([,id])=>"'"+id+"' in parents").join(' or ');
-    let token=null,pages=0;
-    do{
-     const listed=await listQuery('('+parentExpr+') and trashed=false',token);
-     files.push(...(listed.files||[]));
-     token=listed.nextPageToken||null;pages++;
-     if(token&&pages>=DRIVE_LIST_PAGES_MAX){out.truncated=true;break;}
-    }while(token);
-    if(out.truncated)break;
+    const listed=await listQuery('('+parentExpr+') and trashed=false',requestedPageToken);
+    files.push(...(listed.files||[]));
+    if(listed.nextPageToken)out.next_page_token=listed.nextPageToken;
    }
   }else{
-   /* Kompatibilitas untuk backup lama yang belum memiliki pemetaan folder tabel. */
+   /* Kompatibilitas backup lama tanpa pemetaan folder tabel. */
    const rootId=auth.row.root_folder_id;
    if(!rootId)throw new Error('Folder GURU SMART AI belum tercatat pada koneksi Drive ini. Hubungkan akun Drive yang menyimpan backup.');
    const queue=[{id:rootId,depth:0}],seen=new Set([rootId]);
@@ -391,30 +392,35 @@ async function driveRestore(request,env,user){
      }else if(f.mimeType!=='application/vnd.google-apps.folder')files.push(f);
     }
    }
-   if(queue.length)out.truncated=true;
+   if(queue.length)throw new Error('Struktur backup Drive lama terlalu besar untuk dipindai sekaligus. Hubungkan ulang Drive agar pemetaan folder tabel dibuat.');
   }
   const dataFiles=files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder');
-  /* Restore bertahap: setiap request membaca jendela file yang berbeda.
-     Klien menggabungkan hasil berdasarkan ID sehingga tabel besar tidak
-     gagal hanya karena jumlah event backup melebihi satu batas Worker. */
+  dataFiles.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||''))||String(a.id||'').localeCompare(String(b.id||'')));
+  /* Setiap invokasi hanya membaca jendela kecil. Cursor maju sesuai jumlah
+     file yang benar-benar berhasil dibaca, termasuk saat batch API fallback. */
   const WINDOW=DRIVE_BATCH_SIZE*DRIVE_SR_LIMIT;
   const windowFiles=dataFiles.slice(cursor,cursor+WINDOW);
-  if(cursor+WINDOW<dataFiles.length)out.next_cursor=cursor+WINDOW;
-  const events=[];let requests=0;
+  const events=[];let requests=0,processed=0,stopAfterBatch=false;
   for(let i=0;i<windowFiles.length;i+=DRIVE_BATCH_SIZE){
-   if(requests>=DRIVE_SR_LIMIT){out.truncated=true;break;}
+   if(requests>=DRIVE_SR_LIMIT)break;
    const batch=windowFiles.slice(i,i+DRIVE_BATCH_SIZE);requests++;
    let vals=[];
-   try{vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));}
-   catch(e){
-    vals=[];
+   try{
+    vals=await driveBatchDownload(auth.access,batch.map(f=>f.id));
+    if(!Array.isArray(vals)||vals.length<batch.length)throw new Error('Respons batch Google Drive tidak lengkap.');
+   }catch(batchError){
+    /* Fallback individual dibatasi dalam invokasi ini. Cursor berhenti tepat
+       pada file terakhir yang dibaca sehingga file berikutnya tidak terlewat. */
+    vals=[];stopAfterBatch=true;
     for(const f of batch){
-     if(requests>=DRIVE_SR_LIMIT){out.truncated=true;vals.push(null);continue;}
+     if(requests>=DRIVE_SR_LIMIT)break;
      requests++;
-     try{vals.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}catch(_){vals.push(null);}
+     try{vals.push(await driveApi(auth.access,'files/'+encodeURIComponent(f.id)+'?alt=media'));}
+     catch(err){throw new Error('Gagal membaca file backup '+String(f.name||f.id)+': '+String(err.message||err));}
     }
    }
-   for(let k=0;k<batch.length;k++){
+   for(let k=0;k<vals.length;k++){
+    processed++;
     let ev=vals&&vals[k];if(!ev||ev.error)continue;
     if(typeof ev==='string'){try{ev=JSON.parse(ev)}catch(_){continue}}
     if(!ev||typeof ev!=='object')continue;
@@ -442,8 +448,14 @@ async function driveRestore(request,env,user){
      }
     }
    }
+   if(stopAfterBatch)break;
   }
+  if(cursor+processed<dataFiles.length)out.next_cursor=cursor+processed;
+  out.truncated=out.truncated||out.next_cursor!==null||out.next_page_token!==null&&out.next_page_token!==undefined;
   events.sort((a,b)=>String(a.created).localeCompare(String(b.created)));
+  /* Kirim event mentah agar klien dapat menerapkan snapshot/update/delete
+     lintas halaman secara berurutan, bukan menggabungkan hasil replay parsial. */
+  out.event_stream=events.map(item=>({table:item.table,event:item.ev,created:item.created}));
   const replay=(ev,rows)=>{
    const op=ev.operation,d=ev.record_data,arr=Array.isArray(d)?d:(d?[d]:[]);
    if(op==='snapshot')return Array.isArray(d)?d:[];
@@ -454,7 +466,7 @@ async function driveRestore(request,env,user){
    if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
    return rows;
   };
-  for(const item of events){if(item.ev.operation==='snapshot'&&!out.reset_tables.includes(item.table))out.reset_tables.push(item.table);out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);}
+  for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
   if(out.next_cursor!==null)out.truncated=true;
   return response(out,200,safeOrigin(request,env));
  }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
