@@ -314,8 +314,8 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
       hasil yang sudah terkumpul tetap dikembalikan dengan flag "truncated".
    Semantik pemutaran peristiwa (urutan createdTime, operasi snapshot/insert/
    upsert/update/delete) tidak berubah sama sekali. */
-const DRIVE_BATCH_SIZE = 50;   /* file per batch request Google (aman utk Drive API) */
-const DRIVE_SR_LIMIT = 30;     /* anggaran batch/unduh per invokasi (total < 50 dgn listing) */
+const DRIVE_BATCH_SIZE = 100;  /* lebih banyak file per satu batch request Google */
+const DRIVE_SR_LIMIT = 40;     /* maksimal 40 request batch; sisakan ruang untuk listing Drive */
 const DRIVE_LIST_PAGES_MAX = 10;
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
