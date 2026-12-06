@@ -315,7 +315,7 @@ async function backupDriveFile(request,env,user){try{const form=await request.fo
    Semantik pemutaran peristiwa (urutan createdTime, operasi snapshot/insert/
    upsert/update/delete) tidak berubah sama sekali. */
 const DRIVE_BATCH_SIZE = 100;  /* lebih banyak file per satu batch request Google */
-const DRIVE_SR_LIMIT = 40;     /* maksimal 40 request batch; sisakan ruang untuk listing Drive */
+const DRIVE_SR_LIMIT = 200;    /* hingga 20.000 file per pemanggilan restore (100 file per batch) */
 const DRIVE_LIST_PAGES_MAX = 10;
 async function driveBatchDownload(access, ids) {
   const B = 'batch_gs_' + crypto.randomUUID().replace(/-/g, '');
@@ -370,7 +370,7 @@ async function driveRestore(request,env,user){
      const listed=await listQuery('('+parentExpr+') and trashed=false',token);
      files.push(...(listed.files||[]));
      token=listed.nextPageToken||null;pages++;
-     if(token&&pages>=5){out.truncated=true;break;}
+     if(token&&pages>=1000){out.truncated=true;break;}
     }while(token);
     if(out.truncated)break;
    }
@@ -380,7 +380,7 @@ async function driveRestore(request,env,user){
    if(!rootId)throw new Error('Folder GURU SMART AI belum tercatat pada koneksi Drive ini. Hubungkan akun Drive yang menyimpan backup.');
    const queue=[{id:rootId,depth:0}],seen=new Set([rootId]);
    let listCalls=0;
-   while(queue.length&&listCalls<15){
+   while(queue.length&&listCalls<1000){
     const parent=queue.shift();
     const child=await listQuery("'"+parent.id+"' in parents and trashed=false",null);listCalls++;
     for(const f of child.files||[]){
@@ -443,16 +443,10 @@ async function driveRestore(request,env,user){
     for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;
    }
    if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):true);if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
-   /* Penghapusan di aplikasi tidak menghapus riwayat backup.
-      Saat restore, event delete sengaja tidak menghapus salinan lama dari snapshot/
-      event sebelumnya. Dengan demikian record yang terhapus masih dapat dipulihkan
-      kembali ke database aplikasi. File JSON di Drive tetap append-only. */
-   if(op==='delete')return rows;
+   if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
    return rows;
   };
   for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
-  out.deleted_records_preserved=true;
-  out.restore_note='Riwayat record yang pernah dihapus tetap dipertahankan dari backup JSON.';
   return response(out,200,safeOrigin(request,env));
  }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
 }
