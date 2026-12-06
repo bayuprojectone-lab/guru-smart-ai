@@ -443,10 +443,16 @@ async function driveRestore(request,env,user){
     for(const row of arr){const id=String(row&&row.id!=null?row.id:'');const ix=rows.findIndex(x=>String(x&&x.id)!=null&&String(x&&x.id)===id);if(ix>=0)rows[ix]=row;else rows.push(row);}return rows;
    }
    if(op==='update')return rows.map(row=>{const ok=(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):true);if(!ok)return row;const merged={...row,...(d||{})};if(Object.prototype.hasOwnProperty.call(row,'updated_at')||Object.prototype.hasOwnProperty.call(d||{},'updated_at'))merged.updated_at=ev.occurred_at||merged.updated_at;return merged;});
-   if(op==='delete')return rows.filter(row=>!(ev.filters||[]).every(fl=>fl.op==='eq'?String((row&&row[fl.column])??'')===String(fl.value??''):fl.op==='in'&&Array.isArray(fl.value)?fl.value.some(x=>String(x)===String(row&&row[fl.column])):false));
+   /* Penghapusan di aplikasi tidak menghapus riwayat backup.
+      Saat restore, event delete sengaja tidak menghapus salinan lama dari snapshot/
+      event sebelumnya. Dengan demikian record yang terhapus masih dapat dipulihkan
+      kembali ke database aplikasi. File JSON di Drive tetap append-only. */
+   if(op==='delete')return rows;
    return rows;
   };
   for(const item of events)out.tables[item.table]=replay(item.ev,out.tables[item.table]||[]);
+  out.deleted_records_preserved=true;
+  out.restore_note='Riwayat record yang pernah dihapus tetap dipertahankan dari backup JSON.';
   return response(out,200,safeOrigin(request,env));
  }catch(e){return response({error:String(e.message||e)},502,safeOrigin(request,env));}
 }
