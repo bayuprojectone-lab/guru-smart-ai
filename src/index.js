@@ -114,7 +114,7 @@ function safeOrigin(request, env) {
     "https://bayuprojectone.guru-smart-ai-pro.workers.dev",
     "https://bayuprojectone-lab.github.io",
     "https://guru-smart-ai.pages.dev",
-    "https://www.guru-smart-ai.web.id,
+    "https://www.guru-smart-ai.web.id",
   ];
   return allowed.includes(origin) ? origin : "null";
 }
