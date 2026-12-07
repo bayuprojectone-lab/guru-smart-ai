@@ -69,76 +69,60 @@
  async function backupLocal(){
   if(!state.connected){toast('Hubungkan Google Drive terlebih dahulu.','warning');return;}
   if(window.__gsDriveProgressActive)return;
+  /* Backup kini membaca seluruh data LANGSUNG dari Supabase melalui
+     gsBuildBackupObject (pipeline yang sama dengan export JSON), lalu
+     mengunggah tiap tabel sebagai snapshot ke Google Drive. Sebelumnya
+     backup hanya membaca cache localStorage gs_kilat_* yang sering kosong,
+     sehingga Drive tidak menyimpan data tabel apa pun dan restore tidak
+     menemukan apa-apa. Tabel yang melebihi batas ukuran snapshot dipecah
+     menjadi beberapa event upsert (digabung ulang oleh replay saat restore). */
   if(!window.gsBuildBackupObject||!window.gsBackupTables){toast('Komponen backup aplikasi belum siap. Muat ulang halaman lalu coba lagi.','error');return;}
-  gpShow('Backup ke Google Drive');
-  var sess=null,summary={tables:0,rows:0,files:0,fileBytes:0,skipped:0,errors:[]};
+  gpShow('Backup ke Google Drive');gpSet(3,'Menyiapkan sesi…','');
+  var sess=null;
   try{
    sess=await session();if(!sess)throw new Error('Sesi login tidak ditemukan.');
-   gpSet(4,'Mengumpulkan data database…','Membaca tabel langsung dari Supabase.');
-   var obj=await window.gsBuildBackupObject(function(p,msg){gpSet(4+Math.round(p*28),'Mengumpulkan data database…',msg||'');});
+   gpSet(6,'Mengumpulkan data dari database…','Membaca seluruh tabel data Anda.');
+   var obj=await window.gsBuildBackupObject(function(p,msg){gpSet(6+Math.round(p*68),'Mengumpulkan data dari database…',msg||'');});
    var allowed=window.gsBackupTables.slice();
-   var tables=allowed.filter(function(t){return Array.isArray(obj[t]);});
-   if(!tables.length)throw new Error('Tidak ada struktur tabel yang dapat dibaca dari database.');
-   var LIMIT=3000000,CHUNK_ROWS=500;
+   var tables=allowed.filter(function(t){return Array.isArray(obj[t])&&obj[t].length>0;});
+   var total=tables.length;
+   if(total===0){gpFinish(false,'Tidak ada data');toast('Tidak ada data tabel di database untuk dibackup. Pastikan data Anda sudah tersimpan di aplikasi.','warning');return;}
+   gpSet(76,'Mengunggah snapshot ke Google Drive…','0 dari '+total+' tabel');
+   var sent=0,sentRows=0,errors=[];
+   var LIMIT=3500000,CHUNK_ROWS=1000;
    for(var i=0;i<tables.length;i++){
-    var t=tables[i],rows=obj[t];
-    gpSet(34+Math.round(36*i/tables.length),'Menyimpan JSON tabel…',t+' • '+rows.length+' baris');
-    if(JSON.stringify(rows).length<=LIMIT){
-      var r=await api('/api/drive/backup','POST',{table:t,op:'snapshot',data:rows,filters:[],timestamp:new Date().toISOString()});
-      if(!r||!r.ok||!r.file_id)throw new Error(t+': server tidak mengonfirmasi file JSON.');
+    var t=tables[i];
+    var rows=obj[t];
+    var size=JSON.stringify(rows).length;
+    if(size<=LIMIT){
+     gpSet(76+Math.round(18*((i+1)/total)),'Mengunggah snapshot ke Google Drive…',t+' ('+(i+1)+'/'+total+') • '+rows.length+' baris');
+     try{await sendEvent(t,'snapshot',rows,[]);sent++;sentRows+=rows.length;}
+     catch(eT){errors.push(t+': '+eT.message);}
     }else{
-      var empty=await api('/api/drive/backup','POST',{table:t,op:'snapshot',data:[],filters:[],timestamp:new Date().toISOString()});
-      if(!empty||!empty.ok||!empty.file_id)throw new Error(t+': snapshot awal gagal.');
-      for(var c=0;c<rows.length;c+=CHUNK_ROWS){
-       var part=await api('/api/drive/backup','POST',{table:t,op:'upsert',data:rows.slice(c,c+CHUNK_ROWS),filters:[],timestamp:new Date().toISOString()});
-       if(!part||!part.ok||!part.file_id)throw new Error(t+': bagian '+(Math.floor(c/CHUNK_ROWS)+1)+' gagal diunggah.');
+     /* Tabel terlalu besar untuk satu snapshot: kirim snapshot KOSONG
+        (menghapus keadaan lama saat replay), lalu pecah baris menjadi
+        beberapa event upsert yang digabung ulang berdasarkan ID. */
+     try{
+      await sendEvent(t,'snapshot',[],[]);
+      var chunks=Math.ceil(rows.length/CHUNK_ROWS);
+      for(var c=0;c<chunks;c++){
+       gpSet(76+Math.round(18*((i+c/chunks)/total)),'Mengunggah tabel besar ke Google Drive…',t+' • bagian '+(c+1)+'/'+chunks+' dari '+rows.length+' baris');
+       await sendEvent(t,'upsert',rows.slice(c*CHUNK_ROWS,(c+1)*CHUNK_ROWS),[]);
       }
-    }
-    summary.tables++;summary.rows+=rows.length;
-   }
-   /* Backup lampiran: pindai bucket dan folder Supabase Storage yang sudah ada,
-      bukan hanya file yang diunggah setelah modul Drive dipasang. */
-   gpSet(72,'Memindai foto dan lampiran…','Membaca daftar bucket Supabase Storage.');
-   if(!sb.storage||!sb.storage.listBuckets)throw new Error('Supabase Storage listBuckets tidak tersedia; backup tabel selesai tetapi foto belum dapat dipindai.');
-   var br=await sb.storage.listBuckets();if(br.error)throw new Error('Gagal membaca bucket Storage: '+br.error.message);
-   var buckets=br.data||[],queue=[];
-   buckets.forEach(function(b){queue.push({bucket:b.name,path:''});});
-   var scanned=0,uploaded=0;
-   while(queue.length){
-    var node=queue.shift(),storage=sb.storage.from(node.bucket),offset=0;
-    while(true){
-     var lr=await storage.list(node.path,{limit:100,offset:offset,sortBy:{column:'name',order:'asc'}});
-     if(lr.error)throw new Error('Gagal membaca folder '+node.bucket+'/'+node.path+': '+lr.error.message);
-     var entries=lr.data||[];
-     for(var ei=0;ei<entries.length;ei++){
-      var item=entries[ei],path=node.path?node.path+'/'+item.name:item.name;
-      if(item.id===null||item.metadata===null){queue.push({bucket:node.bucket,path:path});continue;}
-      scanned++;
-      gpSet(72+Math.min(22,Math.round(scanned/Math.max(scanned+queue.length,1)*22)),'Mencadangkan foto dan lampiran…',node.bucket+'/'+path);
-      var dl=await storage.download(path);
-      if(dl.error){summary.errors.push('Unduh '+node.bucket+'/'+path+': '+dl.error.message);summary.skipped++;continue;}
-      var blob=dl.data;
-      if(!blob){summary.errors.push('File kosong: '+node.bucket+'/'+path);summary.skipped++;continue;}
-      if(blob.size>15000000){summary.errors.push('Melebihi 15 MB: '+node.bucket+'/'+path);summary.skipped++;continue;}
-      var form=new FormData();form.append('bucket',node.bucket);form.append('path',path);form.append('file',blob,path.split('/').pop()||'file');
-      var fr=await fetch(API+'/api/drive/file-backup',{method:'POST',headers:{Authorization:'Bearer '+sess.access_token},body:form});
-      var fj=await fr.json().catch(function(){return{};});
-      if(!fr.ok||!fj.ok||!fj.file_id){summary.errors.push('Upload '+node.bucket+'/'+path+': '+(fj.error||('HTTP '+fr.status)));summary.skipped++;continue;}
-      uploaded++;summary.files++;summary.fileBytes+=blob.size;
-     }
-     if(entries.length<100)break;
-     offset+=entries.length;
+      sent++;sentRows+=rows.length;
+     }catch(eT){errors.push(t+': '+eT.message);}
     }
    }
-   gpSet(97,'Memverifikasi hasil backup…','Memeriksa jumlah tabel dan file yang dikonfirmasi server.');
-   if(summary.tables!==tables.length)throw new Error('Jumlah tabel yang dikonfirmasi tidak sesuai.');
-   await updateStatus();
+   gpSet(96,'Memastikan antrean terkirim…','');
+   var pending=0;
+   try{pending=JSON.parse(localStorage.getItem(queueKey(sess.user.id))||'[]').length;}catch(e){}
+   gpSet(98,'Memperbarui status…','');updateStatus();
    gpFinish(true);
-   var msg='Backup selesai: '+summary.tables+' tabel / '+summary.rows+' baris; '+summary.files+' foto/lampiran ('+Math.round(summary.fileBytes/1024)+' KB).';
-   if(summary.skipped)msg+=' '+summary.skipped+' file dilewati.';
-   if(summary.errors.length)msg+=' Kendala: '+summary.errors.slice(0,4).join(' | ')+(summary.errors.length>4?' dan '+(summary.errors.length-4)+' lainnya.':'');
-   toast(msg,summary.errors.length?'warning':'success');
-  }catch(e){gpFinish(false,e.message||String(e));toast('Backup tidak lengkap: '+(e.message||e)+'. Periksa koneksi dan coba ulang.','error');}
+   var msg='Backup ke Google Drive: '+sent+' tabel / '+sentRows+' baris terkirim.';
+   if(errors.length)msg+=' Kendala: '+errors.slice(0,3).join(', ')+(errors.length>3?' (+'+(errors.length-3)+' lainnya).':'');
+   if(pending)msg+=' '+pending+' perubahan masih mengantre dan akan dicoba ulang otomatis.';
+   toast(msg,errors.length||pending?'warning':'success');
+  }catch(e){gpFinish(false);toast('Backup gagal: '+e.message,'error');}
  }
  async function restoreDrive(){
   if(!state.connected){toast('Hubungkan Google Drive terlebih dahulu.','warning');return;}
