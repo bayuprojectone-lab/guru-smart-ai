@@ -1715,11 +1715,11 @@ input,textarea,select{font-size:16px!important}
 .student-card-back{
   background-color:#ffffff !important;
   background-image:
-    radial-gradient(circle at 12% 22%, rgba(0,168,67,.20) 0 .55mm, transparent .7mm),
-    radial-gradient(circle at 88% 76%, rgba(41,121,255,.14) 0 .5mm, transparent .7mm),
-    repeating-linear-gradient(0deg, transparent 0 5.5mm, rgba(0,168,67,.075) 5.5mm 5.7mm, transparent 5.7mm 10mm),
-    repeating-linear-gradient(90deg, transparent 0 8mm, rgba(41,121,255,.06) 8mm 8.2mm, transparent 8.2mm 14mm),
-    repeating-linear-gradient(135deg, transparent 0 12mm, rgba(0,168,67,.045) 12mm 12.25mm, transparent 12.25mm 19mm),
+    radial-gradient(circle at 12% 22%, rgba(0,168,67,.20) 0 2.1px, transparent 2.65px),
+    radial-gradient(circle at 88% 76%, rgba(41,121,255,.14) 0 1.9px, transparent 2.65px),
+    repeating-linear-gradient(0deg, transparent 0 20.8px, rgba(0,168,67,.075) 20.8px 21.5px, transparent 21.5px 37.8px),
+    repeating-linear-gradient(90deg, transparent 0 30.2px, rgba(41,121,255,.06) 30.2px 31px, transparent 31px 52.9px),
+    repeating-linear-gradient(135deg, transparent 0 45.4px, rgba(0,168,67,.045) 45.4px 46.3px, transparent 46.3px 71.8px),
     linear-gradient(135deg,#ffffff 0%,#ffffff 76%,#F1F8E9 100%) !important;
   -webkit-print-color-adjust:exact !important;
   print-color-adjust:exact !important;
