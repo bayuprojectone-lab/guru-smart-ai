@@ -519,7 +519,7 @@ input,textarea,select{font-size:16px!important}
 }
 #printArea .student-card-front-body {
   background-color: #ffffff !important;
-  background-image: linear-gradient(135deg, #ffffff 0%, #ffffff 76%, color-mix(in srgb, var(--card-color, #00C853) 7%, white) 100%) !important;
+  background-image: linear-gradient(135deg, #ffffff 0%, #ffffff 76%, #f0fff4 100%) !important;
 }
 #printArea .student-card-identity-title {
   color: var(--card-title-color, #00A843) !important;
