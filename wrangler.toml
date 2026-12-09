@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 [vars]
 SUPABASE_URL = "https://urslwiueyqhoykjhxmqq.supabase.co"
 # Sesuaikan dengan origin frontend sebenarnya; pisahkan beberapa origin dengan koma.
-ALLOWED_ORIGINS = "https://bayuprojectone-lab.github.io,https://bayuprojectone.guru-smart-ai-pro.workers.dev/,https://guru-smart-ai.pages.dev/,https://www.guru-smart-ai.web.id/"
+ALLOWED_ORIGINS = "https://bayuprojectone-lab.github.io,https://bayuprojectone.guru-smart-ai-pro.workers.dev,https://guru-smart-ai.pages.dev,https://www.guru-smart-ai.web.id"
 
 [[d1_databases]]
 binding = "DB"
