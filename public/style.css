@@ -1738,3 +1738,33 @@ input,textarea,select{font-size:16px!important}
   -webkit-print-color-adjust:exact !important;
   print-color-adjust:exact !important;
 }
+
+
+/* FIX EKSPOR PNG KARTU PELAJAR: area identitas berhenti sebelum QR dan tanda tangan. */
+.student-card-face:not(.student-card-back) .student-card-front-body{
+  padding-bottom:20mm!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-info{
+  max-height:24mm!important;
+  height:auto!important;
+  overflow:hidden!important;
+  font-size:6.8pt!important;
+  line-height:1.16!important;
+}
+.student-card-face:not(.student-card-back) .student-card-data-row{
+  margin-top:.85mm!important;
+  line-height:1.12!important;
+  break-inside:avoid!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-qr{
+  bottom:.8mm!important;
+  z-index:3!important;
+}
+.student-card-face:not(.student-card-back) .student-card-sign{
+  bottom:.5mm!important;
+  z-index:4!important;
+}
+@media print{
+ .student-card-face:not(.student-card-back) .student-card-front-body{padding-bottom:20mm!important}
+ .student-card-face:not(.student-card-back) .student-card-front-info{max-height:24mm!important}
+}
