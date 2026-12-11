@@ -778,8 +778,8 @@ input,textarea,select{font-size:16px!important}
   /* UKURAN KARTU ASLI 100MM x 63MM (SAMA PERSIS PRATINJAU) */
   #printArea .student-card-face {
     display: table-cell !important;
-    width: 85.6mm !important;
-    height: 54mm !important;
+    width: 100mm !important;
+    height: 63mm !important;
     vertical-align: top !important;
     box-shadow: none !important;
     border-radius: 2mm !important;
