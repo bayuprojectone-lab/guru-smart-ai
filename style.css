@@ -1798,3 +1798,15 @@ input,textarea,select{font-size:16px!important}
   .student-card-face:not(.student-card-back) .student-card-front-qr{left:25.5mm!important;bottom:.8mm!important;}
   .student-card-face:not(.student-card-back) .student-card-identity-title{transform:translateY(.5mm)!important;}
 }
+
+/* FIX PNG KARTU PELAJAR: beri jarak antara teks judul dan garis bawah. */
+.student-card-face:not(.student-card-back) .student-card-identity-title{
+  padding-bottom:1.5mm!important;
+  margin-bottom:1.5mm!important;
+}
+@media print{
+  .student-card-face:not(.student-card-back) .student-card-identity-title{
+    padding-bottom:1.5mm!important;
+    margin-bottom:1.5mm!important;
+  }
+}
