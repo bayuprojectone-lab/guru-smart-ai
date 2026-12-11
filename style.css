@@ -1768,3 +1768,33 @@ input,textarea,select{font-size:16px!important}
  .student-card-face:not(.student-card-back) .student-card-front-body{padding-bottom:20mm!important}
  .student-card-face:not(.student-card-back) .student-card-front-info{max-height:24mm!important}
 }
+
+
+/* FIX KHUSUS PNG KARTU PELAJAR: teks alamat tidak terpotong/tertutup QR. */
+.student-card-face:not(.student-card-back) .student-card-front-info{
+  max-height:24mm!important;
+  height:24mm!important;
+  overflow:hidden!important;
+  font-size:6.3pt!important;
+  line-height:1.05!important;
+  padding-top:0!important;
+  box-sizing:border-box!important;
+}
+.student-card-face:not(.student-card-back) .student-card-data-row{
+  margin-top:.45mm!important;
+  line-height:1.05!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-qr{
+  left:25.5mm!important;
+  bottom:.8mm!important;
+  z-index:3!important;
+}
+.student-card-face:not(.student-card-back) .student-card-identity-title{
+  transform:translateY(.5mm)!important;
+}
+@media print{
+  .student-card-face:not(.student-card-back) .student-card-front-info{max-height:24mm!important;height:24mm!important;font-size:6.3pt!important;line-height:1.05!important;}
+  .student-card-face:not(.student-card-back) .student-card-data-row{margin-top:.45mm!important;line-height:1.05!important;}
+  .student-card-face:not(.student-card-back) .student-card-front-qr{left:25.5mm!important;bottom:.8mm!important;}
+  .student-card-face:not(.student-card-back) .student-card-identity-title{transform:translateY(.5mm)!important;}
+}
