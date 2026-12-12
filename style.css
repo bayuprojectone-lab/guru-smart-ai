@@ -1740,21 +1740,10 @@ input,textarea,select{font-size:16px!important}
 }
 
 
-/* FIX EKSPOR PNG KARTU PELAJAR: area identitas berhenti sebelum QR dan tanda tangan. */
+/* Pengaturan ruang bawah kartu tetap dipertahankan untuk QR/tanda tangan.
+   Tipografi dan susunan teks identitas/alamat mengikuti CSS pratinjau kartu. */
 .student-card-face:not(.student-card-back) .student-card-front-body{
   padding-bottom:20mm!important;
-}
-.student-card-face:not(.student-card-back) .student-card-front-info{
-  max-height:24mm!important;
-  height:auto!important;
-  overflow:hidden!important;
-  font-size:6.8pt!important;
-  line-height:1.16!important;
-}
-.student-card-face:not(.student-card-back) .student-card-data-row{
-  margin-top:.85mm!important;
-  line-height:1.12!important;
-  break-inside:avoid!important;
 }
 .student-card-face:not(.student-card-back) .student-card-front-qr{
   bottom:.8mm!important;
@@ -1766,7 +1755,6 @@ input,textarea,select{font-size:16px!important}
 }
 @media print{
  .student-card-face:not(.student-card-back) .student-card-front-body{padding-bottom:20mm!important}
- .student-card-face:not(.student-card-back) .student-card-front-info{max-height:24mm!important}
 }
 
 /* GURU SMART AI - PDF KARTU PELAJAR SAMA DENGAN PRATINJAU
@@ -1826,4 +1814,38 @@ input,textarea,select{font-size:16px!important}
   .student-card-face:not(.student-card-back) .student-card-front-qr{
     bottom:-.4mm!important;
   }
+}
+
+
+/* FIX SAVE PNG: tampilkan baris ALAMAT di lapisan depan agar tidak tertutup
+   latar putih kotak QR. Susunan dan ukuran elemen lain tidak diubah. */
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child{
+  position:relative!important;
+  z-index:10!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child span,
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child b{
+  position:relative!important;
+  z-index:11!important;
+}
+
+
+/* FIX DEFINITIVO SAVE PNG: a área de dados (incluindo ALAMAT) fica
+   acima do contêiner branco do QR. Mantém posição e dimensões do QR. */
+.student-card-face:not(.student-card-back) .student-card-front-info{
+  position:relative!important;
+  z-index:10!important;
+  overflow:visible!important;
+}
+.student-card-face:not(.student-card-back) .student-card-bottom{
+  z-index:2!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child{
+  position:relative!important;
+  z-index:12!important;
+}
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child span,
+.student-card-face:not(.student-card-back) .student-card-front-info .student-card-data-row:last-child b{
+  position:relative!important;
+  z-index:13!important;
 }
