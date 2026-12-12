@@ -1815,3 +1815,15 @@ input,textarea,select{font-size:16px!important}
   #printArea .student-card-back { page-break-after:auto!important; break-after:auto!important; }
   #printArea img { max-width:none; }
 }
+
+
+/* FIX PNG KARTU PELAJAR: turunkan kotak QR beserta latar putih sedikit
+   agar tidak menimpa baris alamat. Ukuran QR dan elemen kartu lainnya tetap. */
+.student-card-face:not(.student-card-back) .student-card-front-qr{
+  bottom:-.4mm!important;
+}
+@media print{
+  .student-card-face:not(.student-card-back) .student-card-front-qr{
+    bottom:-.4mm!important;
+  }
+}
