@@ -2176,3 +2176,102 @@ input,textarea,select{font-size:16px!important}
     margin-top: 0 !important;
   }
 }
+
+
+
+/* ==========================================================
+   GURU SMART AI — FINAL PDF KARTU PELAJAR
+   Acuan: GURU SMART - Sistem Manajemen Sekolah (28).pdf
+   A4 portrait; kartu depan kiri, belakang kanan.
+   Skala dan posisi mengikuti contoh PDF. Fitur lain tidak diubah.
+   ========================================================== */
+@media print {
+  @page {
+    size: A4 portrait !important;
+    margin: 0 !important;
+  }
+
+  html, body {
+    width: 210mm !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printArea {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 19mm 0 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    background: #fff !important;
+  }
+
+  #printArea > .student-card-pair,
+  #printArea .student-card-pair {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    column-gap: 6mm !important;
+    row-gap: 0 !important;
+    width: 177.2mm !important;
+    min-width: 177.2mm !important;
+    max-width: 177.2mm !important;
+    height: 54mm !important;
+    min-height: 54mm !important;
+    max-height: 54mm !important;
+    margin: 0 auto 12mm !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    border: 0 !important;
+    transform: scale(.958) !important;
+    transform-origin: top center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  #printArea .student-card-pair > .student-card-face {
+    display: block !important;
+    position: relative !important;
+    flex: 0 0 85.6mm !important;
+    width: 85.6mm !important;
+    min-width: 85.6mm !important;
+    max-width: 85.6mm !important;
+    height: 54mm !important;
+    min-height: 54mm !important;
+    max-height: 54mm !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printArea .student-card-pair + .student-card-pair {
+    margin-top: 0 !important;
+  }
+
+  #printArea img {
+    max-width: 100%;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
