@@ -2058,37 +2058,3 @@ input,textarea,select{font-size:16px!important}
   }
   #printArea img { max-width: 100%; }
 }
-
-/* JARAK ANTAR SET KARTU SAAT CETAK SEMUA SISWA
-   Satu .student-card-pair berisi kartu depan + belakang milik satu siswa.
-   Padding bawah memberi ruang fisik yang stabil dan tidak bergantung pada
-   margin collapse saat browser memecah halaman PDF. */
-@media print {
-  #printArea > .student-card-pair {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    align-items: flex-start !important;
-    justify-content: center !important;
-    column-gap: 3mm !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-    margin: 0 !important;
-    padding: 0 0 8mm !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-  }
-  #printArea > .student-card-pair + .student-card-pair {
-    margin-top: 0 !important;
-  }
-  #printArea > .student-card-pair > .student-card-face {
-    flex: 0 0 85.6mm !important;
-    width: 85.6mm !important;
-    min-width: 85.6mm !important;
-    max-width: 85.6mm !important;
-    height: 54mm !important;
-    min-height: 54mm !important;
-    max-height: 54mm !important;
-    margin: 0 !important;
-  }
-}
