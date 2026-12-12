@@ -1768,3 +1768,50 @@ input,textarea,select{font-size:16px!important}
  .student-card-face:not(.student-card-back) .student-card-front-body{padding-bottom:20mm!important}
  .student-card-face:not(.student-card-back) .student-card-front-info{max-height:24mm!important}
 }
+
+/* GURU SMART AI - PDF KARTU PELAJAR SAMA DENGAN PRATINJAU
+   Ukuran dan proporsi cetak mengikuti kartu pratinjau: 100 x 63 mm.
+   Aturan ini diletakkan paling akhir agar tidak ditimpa CSS cetak lama. */
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  #printArea .student-card-pair {
+    display:flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    align-items:flex-start!important;
+    justify-content:center!important;
+    gap:2.5mm!important;
+    width:max-content!important;
+    max-width:none!important;
+    margin:0 auto 6mm!important;
+    padding:0!important;
+    page-break-inside:avoid!important;
+    break-inside:avoid!important;
+  }
+  #printArea .student-card-face {
+    display:block!important;
+    position:relative!important;
+    box-sizing:border-box!important;
+    width:100mm!important;
+    min-width:100mm!important;
+    max-width:100mm!important;
+    height:63mm!important;
+    min-height:63mm!important;
+    max-height:63mm!important;
+    flex:0 0 100mm!important;
+    margin:0!important;
+    padding:0!important;
+    overflow:hidden!important;
+    transform:none!important;
+    border-radius:1.8mm!important;
+    box-shadow:none!important;
+    page-break-after:auto!important;
+    break-after:auto!important;
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+  }
+  #printArea .student-card-front-head { height:25%!important; }
+  #printArea .student-card-front-body { height:75%!important; }
+  #printArea .student-card-back { page-break-after:auto!important; break-after:auto!important; }
+  #printArea img { max-width:none; }
+}
