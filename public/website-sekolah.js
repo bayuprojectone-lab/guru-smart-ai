@@ -40,7 +40,7 @@
   }
   function payload(){return {fields:current(),photos:photos,publicData:cleanPublicSchoolData(publicSchoolData)};}
   function saveDraft(){var data=payload(),slug=val('gws_slug')||data.fields.name;try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}cloudRequest('POST',{slug:slug,payload:data,publish:false}).then(function(){status('Draft tersimpan aman di database akun sekolah ini.');}).catch(function(e){status('Draft lokal tersimpan. Sinkronisasi server gagal: '+e.message);});}
-  function loadCloud(){cloudRequest('GET').then(function(r){if(!r.data)return;var d=r.data; savedSlug=d.slug||'';if(d.fields){Object.keys(d.fields).forEach(function(k){var el=get('gws_'+k);if(el)el.value=d.fields[k];});if(get('gws_theme'))get('gws_theme').value=d.fields.theme||defaults.theme;}if(d.photos)photos=d.photos;if(photos.logo)makeLogoTransparent(photos.logo,function(png){photos.logo=png;updatePreview();});if(d.publicData)publicSchoolData=cleanPublicSchoolData(d.publicData);photos.gallery=(photos.gallery||[]).map(function(x,i){return typeof x==='string'?{src:x,description:'Dokumentasi kegiatan sekolah '+(i+1)}:({src:x.src||'',description:x.description|| ('Dokumentasi kegiatan sekolah '+(i+1))});});renderGalleryEditor();var sl=get('gws_slug');if(sl)sl.value=savedSlug;updatePreview();if(d.is_published){var live='https://guru-smart-ai.web.id/s/'+encodeURIComponent(savedSlug);status('Website sudah online. Slug: '+savedSlug);var a=get('gws_public_link');if(a){a.href=live;a.textContent=savedSlug;a.title='Buka website sekolah';a.style.display='inline-block';}}else{status('Draft website dimuat dari akun sekolah.');}}).catch(function(e){status('Belum tersambung ke penyimpanan cloud: '+e.message);});}
+  function loadCloud(){cloudRequest('GET').then(function(r){if(!r.data)return;var d=r.data; savedSlug=d.slug||'';if(d.fields){Object.keys(d.fields).forEach(function(k){var el=get('gws_'+k);if(el)el.value=d.fields[k];});if(get('gws_theme'))get('gws_theme').value=d.fields.theme||defaults.theme;}if(d.photos)photos=d.photos;if(photos.logo)makeLogoTransparent(photos.logo,function(png){photos.logo=png;updatePreview();});if(d.publicData)publicSchoolData=cleanPublicSchoolData(d.publicData);photos.gallery=(photos.gallery||[]).map(function(x,i){return typeof x==='string'?{src:x,description:'Dokumentasi kegiatan sekolah '+(i+1)}:({src:x.src||'',description:x.description|| ('Dokumentasi kegiatan sekolah '+(i+1))});});renderGalleryEditor();var sl=get('gws_slug');if(sl)sl.value=savedSlug;buildPublicSchoolData().then(function(){updatePreview();});if(d.is_published){var live='https://guru-smart-ai.web.id/s/'+encodeURIComponent(savedSlug);status('Website sudah online. Slug: '+savedSlug);var a=get('gws_public_link');if(a){a.href=live;a.textContent=savedSlug;a.title='Buka website sekolah';a.style.display='inline-block';}}else{status('Draft website dimuat dari akun sekolah.');}}).catch(function(e){status('Belum tersambung ke penyimpanan cloud: '+e.message);});}
   function safePublicPhoto(row){
     var keys=['photo_url','avatar_url','image_url','foto_siswa','foto','photo','image'];
     for(var i=0;i<keys.length;i++){
@@ -50,7 +50,23 @@
     }
     return '';
   }
+  var gwsAppWaitGiveUp=false;
+  /* Halaman builder dapat dirender sebelum app utama menyediakan koneksi data
+     (window.sb Supabase / window.DB lokal). Tunggu maksimal 6 detik agar direktori
+     guru & peserta didik terisi dari data yang sudah terdaftar di aplikasi, bukan kosong. */
+  function waitForAppData(){
+    if(window.sb||(window.DB&&typeof window.DB.get==='function')||gwsAppWaitGiveUp)return Promise.resolve();
+    return new Promise(function(resolve){
+      var tries=0;
+      var t=setInterval(function(){
+        tries++;
+        if(window.sb||(window.DB&&typeof window.DB.get==='function')){clearInterval(t);resolve();}
+        else if(tries>=20){clearInterval(t);gwsAppWaitGiveUp=true;resolve();}
+      },300);
+    });
+  }
   function buildPublicSchoolData(){
+    return waitForAppData().then(function(){
     // Ambil data terbaru langsung dari Supabase agar cache kosong/lama pada DB.get
     // tidak membuat direktori peserta didik dan guru kosong saat website diterbitkan.
     var uid=window.currentUser&&window.currentUser.id;
@@ -68,7 +84,7 @@
     }else if(window.DB&&typeof window.DB.get==='function'){
       requests=['students','classes','teachers'].map(function(table){return window.DB.get(table);});
     }else{
-      return Promise.resolve(publicSchoolData);
+      return publicSchoolData;
     }
     return Promise.all(requests).then(function(rows){
       var students=Array.isArray(rows[0])?rows[0]:[],classes=Array.isArray(rows[1])?rows[1]:[],teachers=Array.isArray(rows[2])?rows[2]:[];
@@ -76,6 +92,7 @@
       publicSchoolData={students:students.filter(function(x){return x&&String(x.name||x.nama||'').trim();}).map(function(x){return {name:String(x.name||x.nama||'').trim(),className:String(classMap[String(x.class_id)]||x.class_name||x.kelas||'').trim(),photo:safePublicPhoto(x)};}),teachers:teachers.map(function(x){return {name:String(x&& (x.name||x.nama)||'').trim(),photo:safePublicPhoto(x)};}).filter(function(x){return x.name;}),classes:classes.map(function(x){return {name:String(x.name||x.class_name||x.nama_kelas||'').trim()};}).filter(function(x){return x.name;})};
       return publicSchoolData;
     }).catch(function(){return publicSchoolData;});
+    });
   }
   function scheduleSchoolDataSync(){
     if(schoolDataSyncTimer)clearTimeout(schoolDataSyncTimer);
@@ -272,10 +289,11 @@
 
   /* top bar gradien cerah */
   .topbar{background:linear-gradient(110deg,var(--primary) 0%,var(--primary) 45%,var(--accent) 130%);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;font-size:.82rem;border-bottom:1px solid rgba(255,255,255,.25);position:relative;z-index:40}
-  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;flex-wrap:wrap}
-  .topbar .left{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;flex-wrap:nowrap}
+  .topbar .left{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
   .topbar .dot{color:rgba(255,255,255,.75)}
-  .soc{display:flex;gap:5px;align-items:center}
+  .soc{display:flex;gap:5px;align-items:center;flex-shrink:0}
+  @media(max-width:520px){.topbar .soc>a{display:none}}
   .soc a{width:27px;height:27px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.22);color:#fff;transition:.2s;border:1px solid rgba(255,255,255,.35)}
   .soc a:hover{background:#fff;border-color:#fff;color:var(--primary);transform:translateY(-1px)}
   .soc .ic{width:13px;height:13px}
@@ -304,11 +322,14 @@
   .mainnav li a{display:block;color:var(--ink);padding:13px 15px;font-size:.86rem;font-weight:700;letter-spacing:.3px}
   .mainnav li a:hover{background:rgba(37,80,180,.08);color:var(--primary)}
   .mainnav li.on>a{background:rgba(37,80,180,.1);color:var(--primary)}
-  .has-drop .drop{position:absolute;top:100%;left:0;min-width:235px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-radius:0 0 14px 14px;box-shadow:var(--shadow);padding:6px 0;display:none;z-index:70;border:1px solid var(--glassline);border-top:0}
+  .has-drop .drop{position:absolute;top:100%;left:0;min-width:235px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-radius:0 0 14px 14px;box-shadow:var(--shadow);padding:6px 0;display:none;z-index:70;max-height:min(55vh,440px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--glassline);border-top:0}
   .has-drop:hover .drop,.has-drop.open .drop{display:block}
   .has-drop .drop a{color:var(--ink);padding:9px 18px;font-weight:500;border-radius:8px;margin:2px 8px}
   .has-drop .drop a:hover{background:rgba(37,80,180,.08);color:var(--primary)}
   .drop-toggle .ic{width:11px;height:11px}
+  .has-drop .drop::-webkit-scrollbar{width:8px}
+  .has-drop .drop::-webkit-scrollbar-track{background:transparent}
+  .has-drop .drop::-webkit-scrollbar-thumb{background:rgba(37,80,180,.28);border-radius:8px}
   .nav-search{margin-left:auto;display:flex}
   .nav-search button{background:var(--primary);border:1px solid var(--primary);border-radius:10px;margin:6px;color:#fff;padding:7px 14px;cursor:pointer;font-size:.95rem}
   .nav-search button:hover{background:var(--accent);border-color:var(--accent)}
@@ -996,7 +1017,7 @@
         ev.preventDefault();var kind=action.getAttribute('data-section-action'),panel=action.closest('.gws-manager-section'),label=(panel&&panel.querySelector('.gws-manager-section-head b')||{}).textContent||'Panel';
         var note=panel&&panel.querySelector('.gws-section-status');
         if(kind==='save'){if(note)note.textContent='Menyimpan draft panel...';saveDraft();if(note)note.textContent='Perintah simpan dikirim. Periksa status sinkronisasi di bagian bawah panel.';}
-        else if(kind==='preview'){updatePreview();if(note)note.textContent='Pratinjau diperbarui berdasarkan isi panel saat ini.';}
+        else if(kind==='preview'){buildPublicSchoolData().then(function(){updatePreview();});if(note)note.textContent='Pratinjau diperbarui & data siswa/guru/kelas diambil ulang dari aplikasi.';}
         else if(kind==='download'){download();if(note)note.textContent='File HTML sedang disiapkan untuk diunduh.';}
         else if(kind==='publish'){publish();if(note)note.textContent='Publikasi dimulai. Periksa hasil pada status publikasi.';}
         else if(kind==='ppdb'){var detail=get('gws_ppdb_panel');if(detail){detail.open=true;detail.scrollIntoView({behavior:'smooth',block:'start'});loadPpdbApplications();}}
@@ -1061,8 +1082,26 @@
     box.querySelectorAll('[data-gallery-desc]').forEach(function(el){el.addEventListener('input',function(){var i=Number(el.getAttribute('data-gallery-desc'));photos.gallery[i].description=el.value;updatePreview();});});
   }
   function current(){var d=readForm();d.navLabels=lines(d.navLabels).filter(function(x){return !/^(gtk|hubungan\s+industri)$/i.test(String(x).trim());}).join('\n');d.theme=val('gws_theme')||defaults.theme;d.themeAccent=val('gws_themeAccent')||defaults.themeAccent;d.themeBackground=val('gws_themeBackground')||defaults.themeBackground;return d;}
-  function updatePreview(){var f=get('gws_frame');if(!f)return;try{f.srcdoc=websiteHtml(current(),photos,val('gws_slug')||savedSlug,publicSchoolData);}catch(e){status('Pratinjau gagal dibuat: '+e.message);}}
-  function download(){var html=websiteHtml(current(),photos,val('gws_slug')||savedSlug,publicSchoolData);var blob=new Blob([html],{type:'text/html;charset=utf-8'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download=(current().name||'website-sekolah').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);status('File website HTML berhasil dibuat. Silakan unggah ke hosting sekolah.');}
+  var gwsLastPublicRefresh=0;
+  function updatePreview(){
+    var f=get('gws_frame');if(!f)return;
+    try{f.srcdoc=websiteHtml(current(),photos,val('gws_slug')||savedSlug,publicSchoolData);}catch(e){status('Pratinjau gagal dibuat: '+e.message);return;}
+    /* Pratinjau selalu menarik data guru & peserta didik terbaru dari aplikasi:
+       pembacaan di-debounce (maks. sekali per 8 detik) dan pratinjau dirender ulang
+       hanya jika isinya benar-benar berubah. */
+    var now=Date.now();
+    if(now-gwsLastPublicRefresh<8000)return;
+    gwsLastPublicRefresh=now;
+    buildPublicSchoolData().then(function(){
+      var before=f.srcdoc;
+      try{f.srcdoc=websiteHtml(current(),photos,val('gws_slug')||savedSlug,publicSchoolData);}catch(e){return;}
+      if(f.srcdoc===before)return;
+      var nS=(publicSchoolData.students||[]).length,nT=(publicSchoolData.teachers||[]).length,nC=(publicSchoolData.classes||[]).length;
+      if(nS||nT||nC)status('Direktori diperbarui dari data aplikasi: '+nT+' guru, '+nS+' peserta didik, '+nC+' kelas.');
+    });
+  }
+  function download(){buildPublicSchoolData().then(function(){
+    var html=websiteHtml(current(),photos,val('gws_slug')||savedSlug,publicSchoolData);var blob=new Blob([html],{type:'text/html;charset=utf-8'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download=(current().name||'website-sekolah').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);status('File website HTML berhasil dibuat (data guru & siswa terbaru dari aplikasi). Silakan unggah ke hosting sekolah.');});}
   window.renderWebsiteSekolah=render;
   // Menu sudah terdaftar pada navigasi inti app.js agar tidak terhapus saat sidebar dirender ulang.
   function waitForApp(){if(typeof window.renderContent!=='function')setTimeout(waitForApp,100);}
