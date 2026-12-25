@@ -137,11 +137,11 @@
         var desc=String(sl.description||'').trim()||cap;
         slideEls+='<div class="slide'+(i===0?' on':'')+'" style="background-image:url(\''+esc(sl.src)+'\')" data-full="'+esc(sl.src)+'" data-caption="'+esc(desc)+'" title="Klik untuk memperbesar foto">'+
           '<div class="slide-veil"></div><div class="slide-text"><span class="badge">'+slideBadge+'</span>'+
-          '<h3><span class="run-text">'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>';
+          '<h3><span class="run-text">'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(cap)+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>';
       });
     }else{
-      slideEls='<div class="slide on grad"><div class="slide-veil"></div><div class="slide-text"><span class="badge">'+slideBadge+'</span><h3><span class="run-text">'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>'+
-        '<div class="slide grad2"><div class="slide-veil"></div><div class="slide-text"><span class="badge">'+slideBadge+'</span><h3><span class="run-text">'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>';
+      slideEls='<div class="slide on grad"><div class="slide-veil"></div><div class="slide-text"><span class="badge">'+slideBadge+'</span><h3><span class="run-text">'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(slideTitles[0])+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>'+
+        '<div class="slide grad2"><div class="slide-veil"></div><div class="slide-text"><span class="badge">'+slideBadge+'</span><h3><span class="run-text">'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;'+esc(tagline)+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></h3></div></div>';
     }
 
     /* kolom kecil di samping slider */
@@ -600,7 +600,6 @@
     .head-cta{display:none}
   }
   @media(max-width:680px){
-    .topbar .left span.datehide{display:none}
     .site-header .wrap{gap:12px}
     .brandlogo{width:58px;height:58px;border-radius:16px}.brandlogo img{max-height:48px;max-width:48px}
     .nav-toggle{display:block}
@@ -688,9 +687,8 @@
   .copyright{letter-spacing:.6px;font-weight:600}
   .toTop{background:linear-gradient(135deg,var(--primary),var(--accent));transition:transform .2s,box-shadow .2s}
   .toTop:hover{transform:translateY(-3px)}
-  /* Teks atas berjalan pelan — tanggal tetap statis */
+  /* Teks atas berjalan pelan di semua ukuran layar — tanpa tanggal */
   .topbar .left{min-width:0;flex:1 1 auto}
-  .topbar .left .tb-date,.topbar .left .dot{flex:0 0 auto;font-weight:700}
   .tb-run{display:block;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
   .tb-run .run-text{display:inline-block;animation:tickmove 46s linear infinite;will-change:transform;font-weight:600;letter-spacing:.3px}
   .slide-text .run-text{animation-duration:34s}
@@ -839,7 +837,7 @@
       '</head><body>'+
       '<div class="bg-blobs"><i></i><i></i><i></i></div>'+
       /* top bar */
-      '<div class="topbar"><div class="wrap"><div class="left"><span class="tb-date"></span> <span class="dot">•</span> <span class="tb-run datehide"><span class="run-text">'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></span></div>'+
+      '<div class="topbar"><div class="wrap"><div class="left"><span class="tb-run"><span class="run-text">'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></span></div>'+
       '<div class="soc">'+socHtml+'<button type="button" class="tb-admin" id="adminOpen" title="Buka Panel Admin Sekolah"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.6-3 8.3-7 9.8-4-1.5-7-5.2-7-9.8V6l7-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.3 12.1l1.9 1.9 3.6-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Admin</button></div></div></div>'+
       /* header */
       '<header class="site-header"><div class="wrap"><div class="brandlogo">'+(logo?'<img src="'+esc(logo)+'" alt="Logo '+name+'">':'<svg class="ic" viewBox="0 0 24 24" style="width:44px;height:44px;color:var(--primary)"><path d="M12 3L2 8l10 5 10-5-10-5zM6 11v5c0 1 3 3 6 3s6-2 6-3v-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>')+'</div>'+
@@ -917,7 +915,6 @@
       '<button class="toTop" id="toTop" aria-label="Ke atas">↑</button>'+
       /* script halaman */
       '<script>(function(){var d=document;function $(s){return d.querySelector(s)}function $$(s){return [].slice.call(d.querySelectorAll(s))}'+
-      '/* tanggal top bar */var bulan=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],hari=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];var now=new Date();$$(".tb-date").forEach(function(el){el.textContent=hari[now.getDay()]+", "+now.getDate()+" "+bulan[now.getMonth()]+" "+now.getFullYear()});'+
       '/* menu mobile */var nv=d.getElementById("navToggle"),mn=d.getElementById("mainnav");if(nv)nv.addEventListener("click",function(){mn.classList.toggle("open")});$$(".has-drop>.drop-toggle").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();a.parentElement.classList.toggle("open")})});'+
       '/* klik tautan menu menutup menu mobile & dropdown agar navigasi terasa responsif */$$(".mainnav ul a").forEach(function(a){a.addEventListener("click",function(){if(mn)mn.classList.remove("open");$$(".has-drop.open").forEach(function(li){li.classList.remove("open")})})});'+
       '/* slider */var sl=$$("#slider .slide"),cur=0,dots=d.getElementById("sDots");if(sl.length){sl.forEach(function(_,i){var b=d.createElement("b");if(i===0)b.className="on";b.addEventListener("click",function(){go(i)});dots.appendChild(b)});function go(i){cur=(i+sl.length)%sl.length;sl.forEach(function(s,j){s.classList.toggle("on",j===cur)});$$("#sDots b").forEach(function(b,j){b.classList.toggle("on",j===cur)})}var prev=d.getElementById("sPrev"),next=d.getElementById("sNext");if(prev)prev.addEventListener("click",function(){go(cur-1)});if(next)next.addEventListener("click",function(){go(cur+1)});var tm=setInterval(function(){go(cur+1)},6000);var slEl=d.getElementById("slider");if(slEl){slEl.addEventListener("mouseenter",function(){clearInterval(tm)});slEl.addEventListener("mouseleave",function(){clearInterval(tm);tm=setInterval(function(){go(cur+1)},6000)})}}'+
@@ -971,7 +968,7 @@
   }
 
   window.GSSchoolTemplate = {
-    version: 'gs20261225adminsync1',
+    version: 'gs20261226berjalan1',
     themePresets: GS_THEME_PRESETS,
     defaults: defaults,
     esc: esc,
