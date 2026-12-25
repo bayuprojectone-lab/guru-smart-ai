@@ -19,7 +19,7 @@
   }
   var __tplReady=(function(){
     if(assignTemplate())return Promise.resolve(true);
-    var candidates=['./school-site-template.js?v=gs20261226berjalan1','/school-site-template.js?v=gs20261226berjalan1','https://guru-smart-ai.web.id/school-site-template.js?v=gs20261226berjalan1','https://guru-smart-ai.web.id/api/school-site/template.js?v=gs20261226berjalan1'];
+    var candidates=['./school-site-template.js?v=gs20261226berjalan2','/school-site-template.js?v=gs20261226berjalan2','https://guru-smart-ai.web.id/school-site-template.js?v=gs20261226berjalan2','https://guru-smart-ai.web.id/api/school-site/template.js?v=gs20261226berjalan2'];
     return new Promise(function(resolve,reject){
       var i=0;
       (function next(){
