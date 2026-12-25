@@ -298,8 +298,7 @@
   .slide-text .badge{margin-bottom:10px}
   .slide-text h3{margin:0;font-size:clamp(1.05rem,2.4vw,1.5rem);font-weight:700;text-shadow:0 2px 10px rgba(0,0,0,.6);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}/* teks berjalan: topbar & judul slide selamat datang */
   .slide-text h3{display:block;-webkit-line-clamp:unset;-webkit-box-orient:horizontal;white-space:nowrap;overflow:hidden}
-  .slide-text .run-text{display:inline-block;animation:tickmove 26s linear infinite;will-change:transform}
-  .slide:hover .slide-text .run-text{animation-play-state:paused}
+  .slide-text .run-text{display:inline-block;will-change:transform}
   .slider-ui{position:absolute;right:14px;bottom:14px;display:flex;gap:6px;z-index:5}
   .slider-ui button{width:36px;height:36px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:.2s}
   .slider-ui button:hover{background:var(--accent);border-color:var(--accent)}
@@ -688,10 +687,12 @@
   .toTop{background:linear-gradient(135deg,var(--primary),var(--accent));transition:transform .2s,box-shadow .2s}
   .toTop:hover{transform:translateY(-3px)}
   /* Teks atas berjalan pelan di semua ukuran layar — tanpa tanggal */
+  /* Tanggal + pita berjalan di top bar. Animasi digerakkan JavaScript (requestAnimationFrame)
+     agar teks tetap bergerak meski perangkat menonaktifkan animasi CSS. */
   .topbar .left{min-width:0;flex:1 1 auto}
+  .topbar .left .tb-date,.topbar .left .dot{flex:0 0 auto;font-weight:700}
   .tb-run{display:block;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
-  .tb-run .run-text{display:inline-block;animation:tickmove 46s linear infinite;will-change:transform;font-weight:600;letter-spacing:.3px}
-  .slide-text .run-text{animation-duration:34s}
+  .tb-run .run-text{display:inline-block;will-change:transform;font-weight:600;letter-spacing:.3px}
   /* Teks lebih nyaman & rapi dibaca */
   .card-title{font-size:1rem;line-height:1.6;letter-spacing:.1px}
   .card-meta{line-height:1.55}
@@ -829,6 +830,9 @@
        Website yang dihasilkan tidak lagi membawa pemilih warna mengambang;
        pengunjung selalu melihat warna resmi yang ditetapkan sekolah. */
 
+    /* pita berjalan paling atas: jenjang — tagline + misi sekolah (satu baris) */
+    var missionOneLine=String(d.mission||'').split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean).join(' ');
+    var marqueeText=level+' — '+tagline+(missionOneLine?', '+esc(missionOneLine):'');
     var generated='<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
       '<title>'+name+' — Website Resmi</title><meta name="description" content="'+metaDesc+'">'+favicon+
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'+
@@ -837,7 +841,7 @@
       '</head><body>'+
       '<div class="bg-blobs"><i></i><i></i><i></i></div>'+
       /* top bar */
-      '<div class="topbar"><div class="wrap"><div class="left"><span class="tb-run"><span class="run-text">'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;'+level+' — '+tagline+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></span></div>'+
+      '<div class="topbar"><div class="wrap"><div class="left"><span class="tb-date" id="tbDate">&nbsp;</span><span class="dot">•</span><span class="tb-run"><span class="run-text" data-speed="55">'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;'+marqueeText+'&nbsp;&nbsp;•&nbsp;&nbsp;</span></span></div>'+
       '<div class="soc">'+socHtml+'<button type="button" class="tb-admin" id="adminOpen" title="Buka Panel Admin Sekolah"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.6-3 8.3-7 9.8-4-1.5-7-5.2-7-9.8V6l7-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.3 12.1l1.9 1.9 3.6-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Admin</button></div></div></div>'+
       /* header */
       '<header class="site-header"><div class="wrap"><div class="brandlogo">'+(logo?'<img src="'+esc(logo)+'" alt="Logo '+name+'">':'<svg class="ic" viewBox="0 0 24 24" style="width:44px;height:44px;color:var(--primary)"><path d="M12 3L2 8l10 5 10-5-10-5zM6 11v5c0 1 3 3 6 3s6-2 6-3v-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>')+'</div>'+
@@ -916,6 +920,8 @@
       /* script halaman */
       '<script>(function(){var d=document;function $(s){return d.querySelector(s)}function $$(s){return [].slice.call(d.querySelectorAll(s))}'+
       '/* menu mobile */var nv=d.getElementById("navToggle"),mn=d.getElementById("mainnav");if(nv)nv.addEventListener("click",function(){mn.classList.toggle("open")});$$(".has-drop>.drop-toggle").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();a.parentElement.classList.toggle("open")})});'+
+      '/* tanggal top bar: hari, tanggal bulan tahun (otomatis mengikuti tanggal perangkat) */var tbDate=d.getElementById("tbDate");if(tbDate){var HARI_ID=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],BULAN_ID=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],now=new Date(),bulan=BULAN_ID,hari=HARI_ID;tbDate.textContent=HARI_ID[now.getDay()]+", "+now.getDate()+" "+BULAN_ID[now.getMonth()]+" "+now.getFullYear();}'+
+      '/* teks berjalan via JavaScript (requestAnimationFrame) - tetap bergerak meski perangkat mematikan animasi CSS */(function(){var els=d.querySelectorAll(".run-text");function mulai(el){var half=el.scrollWidth/2,speed=parseFloat(el.getAttribute("data-speed")||"60"),x=0,last=null;function ukur(){half=el.scrollWidth/2}ukur();window.addEventListener("resize",ukur);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(ukur);function langkah(ts){if(last!=null){x-=speed*(ts-last)/1000;if(half>0&&x<=-half)x+=half;el.style.transform="translateX("+x.toFixed(2)+"px)"}last=ts;requestAnimationFrame(langkah)}requestAnimationFrame(langkah)}for(var i=0;i<els.length;i++)mulai(els[i])})();'+
       '/* klik tautan menu menutup menu mobile & dropdown agar navigasi terasa responsif */$$(".mainnav ul a").forEach(function(a){a.addEventListener("click",function(){if(mn)mn.classList.remove("open");$$(".has-drop.open").forEach(function(li){li.classList.remove("open")})})});'+
       '/* slider */var sl=$$("#slider .slide"),cur=0,dots=d.getElementById("sDots");if(sl.length){sl.forEach(function(_,i){var b=d.createElement("b");if(i===0)b.className="on";b.addEventListener("click",function(){go(i)});dots.appendChild(b)});function go(i){cur=(i+sl.length)%sl.length;sl.forEach(function(s,j){s.classList.toggle("on",j===cur)});$$("#sDots b").forEach(function(b,j){b.classList.toggle("on",j===cur)})}var prev=d.getElementById("sPrev"),next=d.getElementById("sNext");if(prev)prev.addEventListener("click",function(){go(cur-1)});if(next)next.addEventListener("click",function(){go(cur+1)});var tm=setInterval(function(){go(cur+1)},6000);var slEl=d.getElementById("slider");if(slEl){slEl.addEventListener("mouseenter",function(){clearInterval(tm)});slEl.addEventListener("mouseleave",function(){clearInterval(tm);tm=setInterval(function(){go(cur+1)},6000)})}}'+
       '/* kalender widget */var cb=d.getElementById("calbox");if(cb){var cy=now.getFullYear(),cm=now.getMonth();function draw(){var first=new Date(cy,cm,1),days=new Date(cy,cm+1,0).getDate();var h="<table class=\\"cal\\"><caption>"+bulan[cm]+" "+cy+"</caption><tr>";["Se","Se","Ra","Ka","Ju","Sa","Mi"].forEach(function(x){h+="<th>"+x+"</th>"});h+="</tr><tr>";var off=(first.getDay()+6)%7;for(var i=0;i<off;i++)h+="<td></td>";for(var dd=1;dd<=days;dd++){var dow=(off+dd-1)%7;var cls=(dd===now.getDate()&&cm===now.getMonth()&&cy===now.getFullYear())?"today":"";h+=(dow===0?"</tr><tr>":"")+"<td class=\\""+cls+"\\"><b>"+dd+"</b></td>"}h+="</tr></table>";h+="<div class=\\"cal-nav\\"><button type=\\"button\\" id=\\"calPrev\\">‹ Sebelumnya</button><button type=\\"button\\" id=\\"calNext\\">Berikutnya ›</button></div>";cb.innerHTML=h;d.getElementById("calPrev").addEventListener("click",function(){cm--;if(cm<0){cm=11;cy--}draw()});d.getElementById("calNext").addEventListener("click",function(){cm++;if(cm>11){cm=0;cy++}draw()})}draw()}'+
@@ -968,7 +974,7 @@
   }
 
   window.GSSchoolTemplate = {
-    version: 'gs20261226berjalan1',
+    version: 'gs20261226berjalan2',
     themePresets: GS_THEME_PRESETS,
     defaults: defaults,
     esc: esc,
