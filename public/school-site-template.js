@@ -974,7 +974,7 @@
   }
 
   window.GSSchoolTemplate = {
-    version: 'gs20261226berjalan2',
+    version: 'gs20261226fotohd2',
     themePresets: GS_THEME_PRESETS,
     defaults: defaults,
     esc: esc,
