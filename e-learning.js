@@ -19,25 +19,42 @@
     if(/^https?:/.test(locOrigin)&&locOrigin!=='https://guru-smart-ai.web.id'&&LMS_BASES.indexOf(locOrigin+'/api/lms')<0)LMS_BASES.push(locOrigin+'/api/lms');
   }catch(e){}
   var LMS_API=LMS_BASES[0];
-  var LS_DRAFT='gs_el_draft_v1';        /* draft guru (lokal, sebelum disimpan ke server) */
+  var LS_DRAFT='gs_el_draft_v1';        /* draft guru (lokal, PER AKUN login aplikasi) */
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
-  var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah */
-  var VER='gs20261228elai1';
+  var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
+  var VER='gs20261228acct1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function trim(v){return String(v==null?'':v).trim();}
-  function getValidToken(){
-    if(!(window.sb&&sb.auth&&sb.auth.getSession))return Promise.resolve('');
+  /* Identitas akun yang sedang login ke aplikasi (id + email) dari sesi Supabase;
+     cadangan window.currentUser. Dipakai agar data E-Learning (draft lokal,
+     config server, sertifikat siswa) mengikuti akun masing-masing yang login. */
+  function authFrom(s){
+    var cu=window.currentUser||{};
+    var um=cu.user_metadata||{};
+    var uid=String((s&&s.user&&s.user.id)||(cu.id)||'');
+    var email=String((s&&s.user&&s.user.email)||(cu.email)||um.email||'');
+    return {uid:uid,email:email};
+  }
+  function getAuth(){
+    var fb=authFrom(null);fb.token='';
+    if(!(window.sb&&sb.auth&&sb.auth.getSession))return Promise.resolve(fb);
     return sb.auth.getSession().then(function(r){
       var s=r&&r.data&&r.data.session;
-      if(!s||!s.access_token)return '';
+      if(!s||!s.access_token)return fb;
+      var a=authFrom(s);a.token=s.access_token;
       var msLeft=(s.expires_at||0)*1000-Date.now();
-      if(msLeft>60000)return s.access_token;
-      return sb.auth.refreshSession().then(function(rr){var ns=rr&&rr.data&&rr.data.session;return ns&&ns.access_token?ns.access_token:'';}).catch(function(){return '';});
-    }).catch(function(){return '';});
+      if(msLeft>60000)return a;
+      return sb.auth.refreshSession().then(function(rr){
+        var ns=rr&&rr.data&&rr.data.session;
+        if(!(ns&&ns.access_token))return a;
+        var a2=authFrom(ns);a2.token=ns.access_token;return a2;
+      }).catch(function(){return a;});
+    }).catch(function(){return fb;});
   }
+  function getValidToken(){return getAuth().then(function(a){return a.token||'';});}
   function netErr(e){return e&&((e.name==='TypeError')||/Failed to fetch|NetworkError|network/i.test(String(e.message||'')));}
   function apiReq(path,opts){
     var i=0;
@@ -176,31 +193,45 @@
   var guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
   var guruDirty=false;   /* true bila guru sudah mengubah data & belum tersimpan */
   var cfgLoaded=false;   /* config server sudah dimuat sekali */
+  var guruAcct='';       /* id akun guru pemilik guruCfg (data per akun login) */
+  var guruAcctEmail='';  /* email akun yang sedang login (tampil di panel) */
   var siswaSesi=null;   /* {slug,nisn,dob,name,className,school} */
   var pubInfo=null;     /* {school,intro,modules[]} */
   var siswaCerts={};    /* module_id -> cert */
   var curMod=null,curCert=null;
 
+  /* Draft lokal PER AKUN (kunci memakai id akun login): guru lain yang login di
+     perangkat yang sama tidak melihat/menimpa draft ini. Bila belum ada akun,
+     draft tidak dibaca — server adalah sumber data akun. */
+  function acctSuffix(){return (String(guruAcct||'').replace(/[^A-Za-z0-9_-]/g,''))||'anon';}
   function readDraft(){
-    try{
-      var raw=JSON.parse(localStorage.getItem(LS_DRAFT)||'null');
-      if(raw&&typeof raw==='object'){
-        guruCfg={enabled:raw.enabled==='1',school:trim(raw.school),slug:trim(raw.slug),intro:trim(raw.intro),logo:trim(raw.logo),modules:Array.isArray(raw.modules)?raw.modules:[]};
-      }
-    }catch(e){}
-    if(!guruCfg.slug){
-      try{
-        var wsd=JSON.parse(localStorage.getItem('gs_website_sekolah_draft_v2')||'null');
-        var nm=wsd&&(wsd.fields&&wsd.fields.name)||wsd&&wsd.name;
-        if(nm){guruCfg.school=trim(nm);guruCfg.slug=guruCfg.slug||slugify(nm);}
-      }catch(e){}
+    if(!guruAcct)return;
+    var raw=null;
+    try{raw=JSON.parse(localStorage.getItem(LS_DRAFT+'_'+acctSuffix())||'null');}catch(e){raw=null;}
+    if(raw&&typeof raw==='object'){
+      guruCfg={enabled:raw.enabled==='1',school:trim(raw.school),slug:trim(raw.slug),intro:trim(raw.intro),logo:trim(raw.logo),modules:Array.isArray(raw.modules)?raw.modules:[]};
     }
     if(!guruCfg.school&&window.currentUser&&window.currentUser.school_name)guruCfg.school=trim(window.currentUser.school_name);
     if(!guruCfg.slug&&guruCfg.school)guruCfg.slug=slugify(guruCfg.school);
   }
-  function writeDraft(){try{localStorage.setItem(LS_DRAFT,JSON.stringify({enabled:guruCfg.enabled?'1':'',school:guruCfg.school,slug:guruCfg.slug,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules}));}catch(e){}}
-  function readCerts(slug){try{return JSON.parse(localStorage.getItem(LS_CERT+'_'+slug)||'{}')||{};}catch(e){return {};}}
-  function writeCerts(slug){try{localStorage.setItem(LS_CERT+'_'+slug,JSON.stringify(siswaCerts));}catch(e){}}
+  function writeDraft(){
+    if(!guruAcct)return;
+    try{localStorage.setItem(LS_DRAFT+'_'+acctSuffix(),JSON.stringify({enabled:guruCfg.enabled?'1':'',school:guruCfg.school,slug:guruCfg.slug,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules}));}catch(e){}
+  }
+  /* Sertifikat siswa disimpan PER SISWA (kode sekolah + NISN): dua siswa yang
+     memakai perangkat yang sama tidak saling melihat sertifikat satu sama lain. */
+  function readCerts(slug,nisn){try{return JSON.parse(localStorage.getItem(LS_CERT+'_'+slug+'_'+nisn)||'{}')||{};}catch(e){return {};}}
+  function writeCerts(slug,nisn){try{localStorage.setItem(LS_CERT+'_'+slug+'_'+nisn,JSON.stringify(siswaCerts));}catch(e){}}
+  /* Ganti kepemilikan data saat akun aplikasi berganti: reset draft/hasil agar
+     panel selalu menampilkan data akun yang sedang login, bukan akun sebelumnya. */
+  function applyAccount(uid,email){
+    uid=String(uid||'');
+    if(uid===guruAcct)return false;
+    guruAcct=uid;guruAcctEmail=String(email||'');
+    guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
+    guruDirty=false;cfgLoaded=false;stuList=[];
+    return true;
+  }
 
   /* ============ overlay ============ */
   function ensureOverlay(){
@@ -259,7 +290,7 @@
         if(j.__status>=400)fail(j);
         siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:dob,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||'')};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
-        siswaCerts=readCerts(siswaSesi.slug);
+        siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
         siswaLoadHome();
       }).catch(function(err){$('gelErr').textContent=err.message;btn.disabled=false;btn.textContent='Masuk E-Learning';});
@@ -349,7 +380,7 @@
       var btn=$('gelSubmit');btn.disabled=true;btn.textContent='Menilai jawaban...';
       apiPost('/grade',{slug:siswaSesi.slug,nisn:siswaSesi.nisn,dob:siswaSesi.dob,moduleId:m.id,answers:answers}).then(function(j){
         if(j.__status>=400)fail(j);
-        if(j.cert){siswaCerts[m.id]=j.cert;writeCerts(siswaSesi.slug);}
+        if(j.cert){siswaCerts[m.id]=j.cert;writeCerts(siswaSesi.slug,siswaSesi.nisn);}
         siswaRenderResult(j);
       }).catch(function(err){
         $('gelQuizErr').textContent=err.message;
@@ -387,7 +418,8 @@
       +ovHead('Sertifikat Penyelesaian',(cert.school||pubInfo&&pubInfo.school||''),true,function(){curCert=null;siswaRenderHome();})
       +'<div class="gel-certbox"><div id="gelCertImg"><div class="gel-note">Menyiapkan sertifikat...</div></div>'
       +'<div class="gel-note" style="margin-top:10px">No. Sertifikat: <span class="gel-kbd">'+esc(cert.code||'-')+'</span></div>'
-      +'<div class="gel-note">Verifikasi keaslian: <span class="gel-kbd">guru-smart-ai.web.id/api/lms/cert?code='+esc(cert.code||'')+'</span></div>'
+      +'<div class="gel-note">Tanggal penerbitan: <span class="gel-kbd">'+esc(dateShort(cert.issuedAt))+'</span></div>'
+      +'<div class="gel-note">Scan <b>QR code</b> pada sertifikat &#8212; data lengkap (nama, sekolah, modul, nilai, tanggal) langsung tampil di halaman verifikasi.</div>'
       +'<div class="gel-row" style="justify-content:center;margin-top:8px">'
       +'<button type="button" class="gel-btn pri" id="gelCertPng">Unduh PNG</button>'
       +'<button type="button" class="gel-btn" id="gelCertPrint">Cetak</button>'
@@ -399,35 +431,205 @@
     var logoSrc=(pubInfo&&pubInfo.logo)||'';
     if(logoSrc)logo.src=logoSrc;else paintCert(null);
   }
-  function fitText(x,txt,yy,size,weight,style,color,maxW){
-    x.font=(style?style+' ':'')+(weight||'700')+' '+size+'px Georgia, "Times New Roman", serif';
-    var w=x.measureText(txt).width;
-    if(w>maxW){size=Math.max(11,Math.floor(size*maxW/w));x.font=(style?style+' ':'')+(weight||'700')+' '+size+'px Georgia, "Times New Roman", serif';}
-    x.fillStyle=color;x.fillText(txt,700,yy);
+  function dateShort(v){
+    var d=v?new Date(v):new Date();
+    if(isNaN(d.getTime()))d=new Date();
+    return d.getDate()+' '+BULAN[d.getMonth()]+' '+d.getFullYear();
   }
-  /* ===== ornamen sertifikat gaya CETAKAN: bingkai emas, ornamen sudut,
-     segel emas berpita, pembatas bermotif, watermark bintang ===== */
+  /* ===== QR CODE GENERATOR (byte mode, koreksi kesalahan level M, versi otomatis 1-10).
+     Implementasi algoritme QR standar ISO/IEC 18004, diadaptasi dari qrcode-generator
+     (c) Kazuhiko Arase — lisensi MIT. Disematkan agar sertifikat dapat menggambar QR
+     tanpa dependensi daring; QR berisi tautan verifikasi yang saat discan menampilkan
+     data sertifikat (nama, sekolah, modul, nilai, tanggal penerbitan, kode). ===== */
+  function certQR(text){
+    var EXP=new Array(256),LOG=new Array(256);
+    (function(){var i;for(i=0;i<8;i++)EXP[i]=1<<i;for(i=8;i<256;i++)EXP[i]=EXP[i-4]^EXP[i-5]^EXP[i-6]^EXP[i-8];for(i=0;i<255;i++)LOG[EXP[i]]=i;})();
+    function gexp(n){while(n>=255)n-=255;while(n<0)n+=255;return EXP[n];}
+    function glog(n){if(n<1)throw new Error('glog');return LOG[n];}
+    function gmul(a,b){if(a===0||b===0)return 0;return EXP[(LOG[a]+LOG[b])%255];}
+    /* Polinomial GF(256) (koefisien pangkat tertinggi dulu) */
+    function Poly(num){var o=0;while(o<num.length&&num[o]===0)o++;this.num=num.slice(o);if(!this.num.length)this.num=[0];}
+    Poly.prototype.mul=function(e){var r=new Array(this.num.length+e.num.length-1);for(var i=0;i<r.length;i++)r[i]=0;
+      for(var i=0;i<this.num.length;i++){var a=this.num[i];if(!a)continue;for(var j=0;j<e.num.length;j++){var b=e.num[j];if(!b)continue;r[i+j]^=gmul(a,b);}}
+      return new Poly(r);};
+    Poly.prototype.mod=function(e){
+      var num=this.num.slice(),ec=e.num.length;
+      for(var j=0;j+ec<=num.length;j++){
+        if(num[j]===0)continue;
+        var ratio=gexp(glog(num[j])-glog(e.num[0]));
+        for(var i=0;i<ec;i++)num[j+i]^=gmul(e.num[i],ratio);
+      }
+      return new Poly(num.slice(num.length-ec+1));};
+    /* bit buffer */
+    function BitBuf(){this.buf=[];this.len=0;}
+    BitBuf.prototype.put=function(num,length){for(var i=0;i<length;i++)this.putBit(((num>>>(length-i-1))&1)===1);};
+    BitBuf.prototype.putBit=function(bit){if(this.buf.length<<3<=this.len)this.buf.push(0);if(bit)this.buf[Math.floor(this.len/8)]|=(0x80>>>(this.len%8));this.len++;};
+    /* tabel RS block (level M, versi 1..10): [jumlahBlok,total,data,...] */
+    var RS_M=[[1,26,16],[1,44,28],[1,70,44],[2,50,32],[2,67,43],[4,43,27],[4,49,31],[2,60,38,2,61,39],[3,58,36,2,59,37],[4,69,43,1,70,44]];
+    /* posisi alignment pattern versi 1..10 */
+    var ALIGN=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+    var G15=(1<<10)|(1<<8)|(1<<5)|(1<<4)|(1<<2)|(1<<1)|1;
+    var G15_MASK=(1<<14)|(1<<12)|(1<<10)|(1<<4)|(1<<1);
+    var G18=(1<<12)|(1<<11)|(1<<10)|(1<<9)|(1<<8)|(1<<5)|(1<<2)|1;
+    function bchDigit(d){var n=0;while(d!==0){n++;d>>>=1;}return n;}
+    function bchInfo(data){var d=data<<10;while(bchDigit(d)-bchDigit(G15)>=0)d^=G15<<(bchDigit(d)-bchDigit(G15));return ((data<<10)|d)^G15_MASK;}
+    function bchVersion(data){var d=data<<12;while(bchDigit(d)-bchDigit(G18)>=0)d^=G18<<(bchDigit(d)-bchDigit(G18));return (data<<12)|d;}
+    function maskFn(p,i,j){switch(p){
+      case 0:return (i+j)%2===0;case 1:return i%2===0;case 2:return j%3===0;case 3:return (i+j)%3===0;
+      case 4:return (Math.floor(i/2)+Math.floor(j/3))%2===0;case 5:return (i*j)%2+(i*j)%3===0;
+      case 6:return ((i*j)%2+(i*j)%3)%2===0;case 7:return ((i*j)%3+(i+j)%2)%2===0;}return false;}
+    function lostPoint(m,mc){
+      var lost=0,dark=0,r,c,run;
+      for(r=0;r<mc;r++)for(c=0;c<mc;c++)if(m[r][c])dark++;
+      /* N1: barisan >=5 searah */
+      for(r=0;r<mc;r++){
+        c=0;
+        while(c<mc){run=1;while(c+run<mc&&m[r][c+run]===m[r][c])run++;if(run>=5)lost+=3+(run-5);c+=run;}
+        run=0;
+        for(var rr=0;rr<mc;rr++){if(m[rr][r]===((rr>0)?m[rr-1][r]:null))run++;else{if(run>=5)lost+=3+(run-5);run=1;}}
+        if(run>=5)lost+=3+(run-5);
+      }
+      /* N2: blok 2x2 senada */
+      for(r=0;r<mc-1;r++)for(c=0;c<mc-1;c++){var v=m[r][c];if(v===m[r][c+1]&&v===m[r+1][c]&&v===m[r+1][c+1])lost+=3;}
+      /* N3: pola 1011101 + 4 kosong */
+      for(r=0;r<mc;r++)for(c=0;c<mc-10;c++){
+        var s='';for(var k=0;k<11;k++)s+=m[r][c+k]?'1':'0';
+        if(s==='10111010000'||s==='00001011101')lost+=40;
+      }
+      for(c=0;c<mc;c++)for(r=0;r<mc-10;r++){
+        var s2='';for(var k2=0;k2<11;k2++)s2+=m[r+k2][c]?'1':'0';
+        if(s2==='10111010000'||s2==='00001011101')lost+=40;
+      }
+      /* N4: rasio gelap */
+      var pct=dark*100/(mc*mc);lost+=Math.floor(Math.abs(pct-50)/5)*10;
+      return lost;
+    }
+    function build(version,mask,modules){
+      var mc=version*4+17,i,r,c;
+      for(i=0;i<mc;i++){modules[i]=[];for(var j=0;j<mc;j++)modules[i][j]=null;}
+      /* finder + separator */
+      function probe(px,py){for(r=-1;r<=7;r++)for(c=-1;c<=7;c++){var rr=py+r,cc=px+c;if(rr<0||mc<=rr||cc<0||mc<=cc)continue;
+        var dark=(0<=r&&r<=6&&(c===0||c===6))||(0<=c&&c<=6&&(r===0||r===6))||(2<=r&&r<=4&&2<=c&&c<=4);
+        modules[rr][cc]=dark;}}
+      probe(0,0);probe(mc-7,0);probe(0,mc-7);
+      /* alignment — digambar SEBELUM timing agar posisi yang menumpang timing tetap tergambar */
+      var pos=ALIGN[version-1];
+      for(r=0;r<pos.length;r++)for(c=0;c<pos.length;c++){
+        var ar=pos[r],ac=pos[c];
+        if(modules[ar][ac]!==null)continue;
+        for(var dr=-2;dr<=2;dr++)for(var dc=-2;dc<=2;dc++){
+          modules[ar+dr][ac+dc]=(Math.abs(dr)===2||Math.abs(dc)===2||(dr===0&&dc===0));
+        }
+      }
+      /* timing */
+      for(i=8;i<mc-8;i++){if(modules[6][i]===null)modules[6][i]=(i%2===0);if(modules[i][6]===null)modules[i][6]=(i%2===0);}
+      /* format info (level M = bits 00) */
+      var bits=bchInfo(0<<3|mask);
+      for(i=0;i<15;i++){var mod=((bits>>i)&1)===1;
+        if(i<6)modules[i][8]=mod;else if(i<8)modules[i+1][8]=mod;else modules[mc-15+i][8]=mod;}
+      for(i=0;i<15;i++){var mod2=((bits>>i)&1)===1;
+        if(i<8)modules[8][mc-i-1]=mod2;else if(i<9)modules[8][15-i-1+1]=mod2;else modules[8][15-i-1]=mod2;}
+      modules[mc-8][8]=true;
+      /* version info (v>=7) */
+      if(version>=7){var vb=bchVersion(version);
+        for(i=0;i<18;i++){var vm=((vb>>i)&1)===1;
+          modules[Math.floor(i/3)][i%3+mc-8-3]=vm;
+          modules[i%3+mc-8-3][Math.floor(i/3)]=vm;}}
+      return mc;
+    }
+    function mapData(modules,mc,bytes,mask){
+      var inc=-1,row=mc-1,bitIndex=7,byteIndex=0;
+      for(var col=mc-1;col>0;col-=2){
+        if(col===6)col--;
+        while(true){
+          for(var c=0;c<2;c++){
+            if(modules[row][col-c]!==null)continue;
+            var v=byteIndex<bytes.length?bytes[byteIndex]:0;
+            var dark=((v>>>bitIndex)&1)===1;
+            if(maskFn(mask,row,col-c))dark=!dark;
+            modules[row][col-c]=dark;
+            bitIndex--;
+            if(bitIndex===-1){byteIndex++;bitIndex=7;}
+          }
+          row+=inc;
+          if(row<0||mc<=row){row-=inc;inc=-inc;break;}
+        }
+      }
+    }
+    /* encode data (mode byte, UTF-8) */
+    function encodeBytes(version,text){
+      var bb=new BitBuf(),i,n,g;
+      bb.put(4,4);
+      var bytes=[];
+      var t=unescape(encodeURIComponent(text));
+      for(i=0;i<t.length;i++)bytes.push(t.charCodeAt(i)&0xff);
+      bb.put(bytes.length,(version>=10)?16:8);
+      for(i=0;i<bytes.length;i++)bb.put(bytes[i],8);
+      var blocks=RS_M[version-1],totalData=0;
+      var sizes=[];
+      for(g=0;g<blocks.length;g+=3){for(n=0;n<blocks[g];n++){sizes.push(blocks[g+2]);totalData+=blocks[g+2];}}
+      if(bb.len+4<=totalData*8)bb.put(0,4);
+      while(bb.len%8!==0)bb.putBit(false);
+      var pad=0;
+      while(bb.len<totalData*8){bb.put((pad++%2===0)?0xEC:0x11,8);}
+      var raw=[];
+      for(i=0;i<bb.buf.length;i++)raw.push(bb.buf[i]&0xff);
+      /* potong blok + Reed-Solomon (ecc = sisa dari data*x^ec mod g(x)) */
+      var dcData=[],ecData=[],maxDc=0,maxEc=0,idx=0;
+      for(g=0;g<blocks.length;g+=3){
+        var cnt=blocks[g],tot=blocks[g+1],dc=blocks[g+2],ec=tot-dc;
+        var rsPoly=new Poly([1]);
+        for(i=0;i<ec;i++)rsPoly=rsPoly.mul(new Poly([1,gexp(i)]));
+        for(n=0;n<cnt;n++){
+          var d=raw.slice(idx,idx+dc);idx+=dc;dcData.push(d);
+          var modp=new Poly(d.concat(new Array(ec).fill(0))).mod(rsPoly);
+          var ecc=modp.num.slice();while(ecc.length<ec)ecc.unshift(0);
+          ecData.push(ecc);
+          if(dc>maxDc)maxDc=dc;if(ec>maxEc)maxEc=ec;
+        }
+      }
+      /* interleave data lalu ecc */
+      var out=[];
+      for(i=0;i<maxDc;i++)for(var r2=0;r2<dcData.length;r2++)if(i<dcData[r2].length)out.push(dcData[r2][i]);
+      for(i=0;i<maxEc;i++)for(var r3=0;r3<ecData.length;r3++)if(i<ecData[r3].length)out.push(ecData[r3][i]);
+      return out;
+    }
+    /* pilih versi terkecil yang muat (kapasitas byte level M v1..v10) */
+    function pickVersion(text){
+      var t=unescape(encodeURIComponent(text));
+      var cap=[14,26,42,62,84,106,122,152,180,210];
+      for(var v=1;v<=10;v++){var need=t.length+((v>=10)?2:1);if(need<=cap[v-1])return v;}
+      return 10;
+    }
+    var text=String(text||'');
+    var version=pickVersion(text);
+    if(!text||unescape(encodeURIComponent(text)).length>210)throw new Error('Teks QR terlalu panjang (maks 210 karakter).');
+    var bytes=encodeBytes(version,text);
+    var best=null,bestLost=Infinity,bestMask=0;
+    for(var p=0;p<8;p++){
+      var modules=[];var mc=build(version,p,modules);
+      mapData(modules,mc,bytes,p);
+      var lp=lostPoint(modules,mc);
+      if(lp<bestLost){bestLost=lp;bestMask=p;best=modules;}
+    }
+    var mc=version*4+17;
+    return {
+      size:mc,
+      isDark:function(r,c){return !!best[r][c];},
+      version:version,mask:bestMask
+    };
+  }
+  /* ===== ornamen & gambar sertifikat gaya PIAGAM PENGHARGAAN CETAKAN SEKOLAH:
+     latar krem bertekstur batik, bingkai emas, segitiga sudut, topi wisuda dengan
+     pita CONGRATULATION, stempel, QR verifikasi kiri bawah, segel emas kanan bawah ===== */
   function certDiamond(x,cx,cy,r){x.beginPath();x.moveTo(cx,cy-r);x.lineTo(cx+r,cy);x.lineTo(cx,cy+r);x.lineTo(cx-r,cy);x.closePath();}
   function certStar(x,cx,cy,ro,ri){x.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,r=(i%2)?ri:ro;if(i===0)x.moveTo(cx+r*Math.cos(a),cy+r*Math.sin(a));else x.lineTo(cx+r*Math.cos(a),cy+r*Math.sin(a));}x.closePath();}
-  function certRR(x,X,Y,Wd,Ht,R){x.beginPath();x.moveTo(X+R,Y);x.lineTo(X+Wd-R,Y);x.quadraticCurveTo(X+Wd,Y,X+Wd,Y+R);x.lineTo(X+Wd,Y+Ht-R);x.quadraticCurveTo(X+Wd,Y+Ht,X+Wd-R,Y+Ht);x.lineTo(X+R,Y+Ht);x.quadraticCurveTo(X,Y+Ht,X,Y+Ht-R);x.lineTo(X,Y+R);x.quadraticCurveTo(X,Y,X+R,Y);x.closePath();}
-  function certCorner(x,sx,sy,dx,dy){
-    x.save();x.translate(sx,sy);x.scale(dx,dy);
-    x.strokeStyle='#d9a520';x.lineWidth=2.6;
-    x.beginPath();x.moveTo(158,6);x.lineTo(50,6);x.quadraticCurveTo(6,6,6,50);x.lineTo(6,158);x.stroke();
-    x.strokeStyle='rgba(168,120,8,0.85)';x.lineWidth=1.3;
-    x.beginPath();x.moveTo(158,17);x.lineTo(60,17);x.quadraticCurveTo(17,17,17,60);x.lineTo(17,158);x.stroke();
-    x.fillStyle='#17335e';certDiamond(x,31,31,9);x.fill();
-    x.fillStyle='#d9a520';certDiamond(x,31,31,4.5);x.fill();
-    x.fillStyle='#b8860b';
-    x.beginPath();x.arc(96,6,3.4,0,Math.PI*2);x.fill();
-    x.beginPath();x.arc(6,96,3.4,0,Math.PI*2);x.fill();
-    x.restore();
-  }
+  /* segel emas berpita (kanan bawah, menyeimbangkan QR di kiri) */
   function certSeal(x,cx,cy,r){
     x.save();
     x.fillStyle='#1d4e89';
     x.beginPath();x.moveTo(cx-r*0.34,cy+r*0.5);x.lineTo(cx-r*0.98,cy+r*1.62);x.lineTo(cx-r*0.42,cy+r*1.34);x.lineTo(cx-r*0.02,cy+r*1.66);x.closePath();x.fill();
-    x.beginPath();x.moveTo(cx+r*0.34,cy+r*0.5);x.lineTo(cx+r*0.98,cy+r*1.62);x.lineTo(cx+r*0.42,cy+r*1.34);x.lineTo(cx+r*0.02,cy+r*1.66);x.closePath();x.fill();
+    x.beginPath();x.moveTo(cx+r*0.34,cy+r*0.5);x.lineTo(cx+r*0.98,cy+r*1.62);x.lineTo(cx+r*0.42,cy+r*1.34);x.lineTo(cx-r*0.02,cy+r*1.66);x.closePath();x.fill();
     x.fillStyle='#12315c';
     x.beginPath();x.moveTo(cx-r*0.34,cy+r*0.5);x.lineTo(cx-r*0.62,cy+r*1.08);x.lineTo(cx-r*0.2,cy+r*0.92);x.closePath();x.fill();
     x.beginPath();x.moveTo(cx+r*0.34,cy+r*0.5);x.lineTo(cx+r*0.62,cy+r*1.08);x.lineTo(cx+r*0.2,cy+r*0.92);x.closePath();x.fill();
@@ -441,80 +643,226 @@
     certStar(x,cx,cy,r*0.44,r*0.18);x.fillStyle='#fff8e1';x.fill();x.strokeStyle='#a87808';x.lineWidth=1.4;x.stroke();
     x.restore();
   }
-  function certDivider(x,cy,w){
+  function certSpaced(x,txt,cx,y,spacing){
+    var ws=[],total=0,i;
+    for(i=0;i<txt.length;i++){ws[i]=x.measureText(txt[i]).width;total+=ws[i]+spacing;}
+    total-=spacing;
+    var px=cx-total/2;
+    for(i=0;i<txt.length;i++){x.fillText(txt[i],px+ws[i]/2,y);px+=ws[i]+spacing;}
+  }
+  function certFitFont(x,txt,yy,size,maxW,fontTpl,color){
+    x.font=fontTpl.replace('{S}',size);
+    var w=x.measureText(txt).width;
+    if(w>maxW){size=Math.max(20,Math.floor(size*maxW/w));x.font=fontTpl.replace('{S}',size);}
+    x.fillStyle=color;x.fillText(txt,700,yy);
+    return size;
+  }
+  function certFit(x,txt,yy,size,weight,style,color,maxW){
+    x.font=(style?style+' ':'')+(weight||'700')+' '+size+'px Georgia, "Times New Roman", serif';
+    var w=x.measureText(txt).width;
+    if(w>maxW){size=Math.max(11,Math.floor(size*maxW/w));x.font=(style?style+' ':'')+(weight||'700')+' '+size+'px Georgia, "Times New Roman", serif';}
+    x.fillStyle=color;x.fillText(txt,700,yy);
+    return size;
+  }
+  /* segitiga sudut emas-coklat (kiri atas / kanan bawah) */
+  function certTri(x,sx,sy,dx,dy){
+    x.save();x.translate(sx,sy);x.scale(dx,dy);
+    x.fillStyle='#7a4520';
+    x.beginPath();x.moveTo(0,0);x.lineTo(146,0);x.lineTo(0,146);x.closePath();x.fill();
+    x.fillStyle='#d9a520';
+    x.beginPath();x.moveTo(0,0);x.lineTo(104,0);x.lineTo(0,104);x.closePath();x.fill();
+    x.fillStyle='#fdf5e0';
+    x.beginPath();x.moveTo(0,0);x.lineTo(52,0);x.lineTo(0,52);x.closePath();x.fill();
+    x.restore();
+  }
+  /* topi wisuda + pita CONGRATULATION (tengah atas) */
+  function certCap(x,cx,cy){
+    var g=x.createLinearGradient(cx-95,cy+22,cx+95,cy+46);
+    g.addColorStop(0,'#a87808');g.addColorStop(0.5,'#f2dc9b');g.addColorStop(1,'#a87808');
+    x.beginPath();
+    x.moveTo(cx-92,cy+22);x.quadraticCurveTo(cx,cy+46,cx+92,cy+22);
+    x.lineTo(cx+92,cy+40);x.quadraticCurveTo(cx,cy+64,cx-92,cy+40);
+    x.closePath();x.fillStyle=g;x.fill();
+    x.strokeStyle='#8a6100';x.lineWidth=1.3;x.stroke();
+    x.fillStyle='#c89212';
+    x.beginPath();x.moveTo(cx-92,cy+22);x.lineTo(cx-108,cy+33);x.lineTo(cx-92,cy+44);x.closePath();x.fill();
+    x.beginPath();x.moveTo(cx+92,cy+22);x.lineTo(cx+108,cy+33);x.lineTo(cx+92,cy+44);x.closePath();x.fill();
+    /* dasar topi */
+    x.fillStyle='#2f2f31';
+    x.beginPath();x.moveTo(cx-24,cy-6);x.lineTo(cx+24,cy-6);x.lineTo(cx+17,cy+14);x.lineTo(cx-17,cy+14);x.closePath();x.fill();
+    /* kepingan (mortarboard) */
+    var cg=x.createLinearGradient(cx-84,cy-32,cx+84,cy+32);
+    cg.addColorStop(0,'#454549');cg.addColorStop(0.5,'#131317');cg.addColorStop(1,'#060608');
+    x.fillStyle=cg;
+    x.beginPath();x.moveTo(cx,cy-32);x.lineTo(cx+84,cy);x.lineTo(cx,cy+32);x.lineTo(cx-84,cy);x.closePath();x.fill();
+    x.strokeStyle='#5d5d64';x.lineWidth=1.5;x.stroke();
+    /* tassel emas */
+    x.strokeStyle='#d9a520';x.lineWidth=2.6;
+    x.beginPath();x.moveTo(cx,cy-2);x.quadraticCurveTo(cx+58,cy+2,cx+64,cy+22);x.lineTo(cx+66,cy+40);x.stroke();
+    x.fillStyle='#d9a520';
+    x.beginPath();x.arc(cx+66,cy+44,5.5,0,Math.PI*2);x.fill();
+    x.beginPath();x.arc(cx,cy-4,4,0,Math.PI*2);x.fill();
+    /* teks pita melengkung */
+    x.fillStyle='#3d250b';x.font='800 12px Georgia, "Times New Roman", serif';
+    x.textAlign='center';x.textBaseline='middle';
+    var t='CONGRATULATION';
+    for(var i=0;i<t.length;i++){
+      var px=cx-76+i*11.4,k=(px-cx)/92;
+      x.fillText(t[i],px,cy+33+(1-k*k)*9);
+    }
+  }
+  /* stempel ungu transparan dengan teks melingkar (di area tanda tangan) */
+  function certStamp(x,cx,cy,r,txt){
+    x.save();x.translate(cx,cy);x.rotate(-0.09);
+    var ink='rgba(96,78,152,0.62)';
+    x.strokeStyle=ink;x.lineWidth=3;
+    x.beginPath();x.arc(0,0,r,0,Math.PI*2);x.stroke();
+    x.lineWidth=1.3;x.beginPath();x.arc(0,0,r-6,0,Math.PI*2);x.stroke();
+    x.fillStyle=ink;x.font='800 11px Georgia, "Times New Roman", serif';
+    x.textAlign='center';x.textBaseline='middle';
+    var chars=(txt||'GURU SMART AI').toUpperCase().replace(/[^A-Z0-9 .\-]/g,'').split('');
+    if(chars.length>26)chars=chars.slice(0,26);
+    var n=chars.length;
+    for(var i=0;i<n;i++){
+      var a=(-Math.PI/2-1.18)+i*(2.36/Math.max(1,n-1));
+      x.save();x.translate((r-15)*Math.cos(a),(r-15)*Math.sin(a));
+      x.rotate(a+Math.PI/2);
+      x.fillText(chars[i],0,0);
+      x.restore();
+    }
+    certStar(x,0,0,r*0.44,r*0.18);
+    x.lineWidth=1.7;x.stroke();
+    x.restore();
+  }
+  /* coretan tanda tangan (pengganti gambar tanda tangan asli) */
+  function certSign(x,cx,y){
+    x.strokeStyle='rgba(28,38,66,0.8)';x.lineWidth=2.2;x.lineCap='round';
+    x.beginPath();
+    x.moveTo(cx-70,y-6);
+    x.bezierCurveTo(cx-40,y-30,cx-14,y-26,cx+4,y-12);
+    x.bezierCurveTo(cx+22,y+2,cx+42,y-24,cx+66,y-10);
+    x.stroke();
+    x.beginPath();
+    x.moveTo(cx-58,y-14);
+    x.quadraticCurveTo(cx-10,y-32,cx+34,y-16);
+    x.stroke();
+    x.lineCap='butt';
+  }
+  /* gambar QR pada canvas (dengan zona tenang putih + bingkai emas) */
+  function certQRDraw(x,qr,X,Y,size){
+    var q=8;
+    x.fillStyle='#ffffff';
+    x.fillRect(X-q,Y-q,size+q*2,size+q*2);
     x.strokeStyle='#d9a520';x.lineWidth=2;
-    x.beginPath();x.moveTo(700-w,cy);x.lineTo(700-30,cy);x.moveTo(700+30,cy);x.lineTo(700+w,cy);x.stroke();
-    x.fillStyle='#17335e';certDiamond(x,700,cy,9);x.fill();
-    x.fillStyle='#d9a520';certDiamond(x,700-w,cy,5);x.fill();certDiamond(x,700+w,cy,5);x.fill();
+    x.strokeRect(X-q,Y-q,size+q*2,size+q*2);
+    x.fillStyle='#151522';
+    var n=qr.size,s=size/n;
+    for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(qr.isDark(r,c))x.fillRect(X+c*s,Y+r*s,s+0.35,s+0.35);
   }
   function paintCert(logo){
     var W=1400,H=990;
     var c=document.createElement('canvas');c.width=W*2;c.height=H*2; /* render 2x agar hasil cetakan tajam */
     var x=c.getContext('2d');x.scale(2,2);
     var cert=curCert||{};
-    var school=(cert.school||(pubInfo&&pubInfo.school)||'SEKOLAH');
-    /* dasar krem bergradasi */
+    var school=trim(cert.school||(pubInfo&&pubInfo.school)||'SEKOLAH');
+    /* ---- latar krem + motif batik daun (meniru kertas piagam) ---- */
     var bg=x.createLinearGradient(0,0,0,H);
-    bg.addColorStop(0,'#fffdf6');bg.addColorStop(0.55,'#fff8e9');bg.addColorStop(1,'#fffdf6');
+    bg.addColorStop(0,'#fefcf4');bg.addColorStop(0.5,'#f8f1dd');bg.addColorStop(1,'#fefcf4');
     x.fillStyle=bg;x.fillRect(0,0,W,H);
-    /* motif roset halus menyebar di latar */
-    x.strokeStyle='rgba(190,150,60,0.11)';x.fillStyle='rgba(190,150,60,0.08)';x.lineWidth=1;
-    for(var py=46;py<H-20;py+=46){
-      for(var px=((Math.round(py/46)%2)?23:46);px<W-14;px+=46){
-        x.beginPath();x.arc(px,py,7,0,Math.PI*2);x.stroke();
-        x.beginPath();x.arc(px,py,2.2,0,Math.PI*2);x.fill();
+    x.strokeStyle='rgba(168,132,58,0.15)';x.lineWidth=1;
+    for(var py=26;py<H-10;py+=46){
+      for(var px=((Math.round(py/46)%2)?23:46);px<W-8;px+=46){
+        x.save();x.translate(px,py);x.rotate(0.7854);
+        x.beginPath();x.ellipse(0,0,10,3.6,0,0,Math.PI*2);x.stroke();
+        x.beginPath();x.moveTo(-5,0);x.lineTo(5,0);x.stroke();
+        x.restore();
       }
     }
-    /* watermark bintang transparan */
-    certStar(x,700,515,215,86);x.fillStyle='rgba(29,78,137,0.05)';x.fill();
-    /* bingkai: band navy tebal + garis emas dobel */
-    x.fillStyle='#17335e';
-    x.fillRect(0,0,W,16);x.fillRect(0,H-16,W,16);x.fillRect(0,0,16,H);x.fillRect(W-16,0,16,H);
-    x.strokeStyle='#d9a520';x.lineWidth=2;x.strokeRect(25,25,W-50,H-50);
-    x.lineWidth=5;x.strokeRect(37,37,W-74,H-74);
-    x.strokeStyle='rgba(168,120,8,0.8)';x.lineWidth=1.4;x.strokeRect(50,50,W-100,H-100);
-    /* ornamen empat sudut */
-    certCorner(x,62,62,1,1);certCorner(x,W-62,62,-1,1);certCorner(x,62,H-62,1,-1);certCorner(x,W-62,H-62,-1,-1);
-    /* isi sertifikat */
+    /* ---- bingkai emas ganda ---- */
+    x.strokeStyle='#d9a520';x.lineWidth=3;x.strokeRect(22,22,W-44,H-44);
+    x.lineWidth=1.3;x.strokeRect(32,32,W-64,H-64);
+    /* ---- segitiga sudut kiri atas & kanan bawah ---- */
+    certTri(x,0,0,1,1);certTri(x,W,H,-1,-1);
+    /* ---- logo sekolah kiri atas (medali putih berlingkar emas) ---- */
+    var lx=126,ly=122;
+    if(logo&&logo.width){
+      try{
+        x.fillStyle='#ffffff';x.beginPath();x.arc(lx,ly,62,0,Math.PI*2);x.fill();
+        x.strokeStyle='#d9a520';x.lineWidth=2.5;x.beginPath();x.arc(lx,ly,62,0,Math.PI*2);x.stroke();
+        var lw2=logo.width,lh2=logo.height,sc=Math.min(88/lw2,88/lh2);
+        x.save();x.beginPath();x.arc(lx,ly,58,0,Math.PI*2);x.clip();
+        x.drawImage(logo,lx-lw2*sc/2,ly-lh2*sc/2,lw2*sc,lh2*sc);x.restore();
+      }catch(e){}
+    }else{
+      x.fillStyle='#d9a520';certDiamond(x,lx,ly,12);x.fill();
+      x.fillStyle='#b8860b';certDiamond(x,lx,ly,5);x.fill();
+    }
+    /* ornamen diamond kanan atas */
+    x.fillStyle='#d9a520';certDiamond(x,W-126,122,12);x.fill();
+    x.fillStyle='#b8860b';certDiamond(x,W-126,122,5);x.fill();
+    /* ---- isi sertifikat ---- */
     x.textAlign='center';x.textBaseline='middle';
-    var cy=150;
-    if(logo&&logo.width){try{var lw=logo.width||120,lh=logo.height||120,sc=Math.min(94/lw,94/lh);x.drawImage(logo,700-lw*sc/2,66,lw*sc,lh*sc);cy=Math.max(cy,66+lh*sc+30);}catch(e){}}
-    fitText(x,school,cy,42,'900','','#17335e',1080);cy+=56;
-    fitText(x,'SERTIFIKAT PENYELESAIAN E-LEARNING',cy,27,'800','','#1d4e89');cy+=32;
-    certDivider(x,cy+4,330);cy+=38;
-    fitText(x,'Belajar Mandiri \u2014 Materi dan Kuis Daring',cy,17,'500','','#5a6f8b');cy+=56;
-    fitText(x,'Diberikan kepada',cy,20,'500','','#5a6f8b');cy+=52;
-    fitText(x,siswaSesi?siswaSesi.name:'Siswa',cy,54,'900','italic','#12315c',1150);
-    x.strokeStyle='#d9a520';x.lineWidth=2;
-    x.beginPath();x.moveTo(470,cy+34);x.quadraticCurveTo(700,cy+52,930,cy+34);x.stroke();
-    x.fillStyle='#d9a520';certDiamond(x,470,cy+34,5);x.fill();certDiamond(x,930,cy+34,5);x.fill();cy+=68;
-    fitText(x,'telah lulus modul belajar mandiri',cy,19,'500','','#31445e');cy+=54;
-    fitText(x,cert.moduleTitle||'-',cy,28,'800','','#1d4e89',1020);cy+=58;
-    /* pita nilai bergaya emas */
-    var kls=(siswaSesi&&siswaSesi.className)?('   \u2022   Kelas '+siswaSesi.className):'';
-    var chipTxt='Nilai '+(cert.score!=null?cert.score:'-')+(cert.total?' dari '+cert.total+' soal benar':'')+kls;
-    x.font='700 20px Georgia, "Times New Roman", serif';
-    var cw=Math.min(920,Math.max(360,Math.ceil(x.measureText(chipTxt).width)+76));
-    var cg=x.createLinearGradient(700-cw/2,0,700+cw/2,0);
-    cg.addColorStop(0,'#fdf3d0');cg.addColorStop(0.5,'#fffdf4');cg.addColorStop(1,'#fdf3d0');
-    certRR(x,700-cw/2,cy-24,cw,48,24);x.fillStyle=cg;x.fill();
-    x.strokeStyle='#d9a520';x.lineWidth=2.5;x.stroke();
-    certRR(x,700-cw/2+5,cy-19,cw-10,38,19);x.strokeStyle='rgba(168,120,8,0.5)';x.lineWidth=1;x.stroke();
-    x.fillStyle='#17335e';x.font='700 20px Georgia, "Times New Roman", serif';x.fillText(chipTxt,700,cy);
-    /* bagian bawah: tanggal (kiri), segel emas berpita (tengah), tanda tangan kepala sekolah (kanan) */
-    var lineY=840;
-    x.fillStyle='#31445e';x.font='700 20px Georgia, "Times New Roman", serif';
-    x.fillText('Tanggal: '+dateID(cert.issuedAt),345,808);
-    x.strokeStyle='#9db3cc';x.lineWidth=2;
-    x.beginPath();x.moveTo(170,lineY);x.lineTo(520,lineY);x.stroke();
-    x.beginPath();x.moveTo(880,lineY);x.lineTo(1230,lineY);x.stroke();
-    x.fillStyle='#5a6f8b';x.font='500 16px Georgia, "Times New Roman", serif';
-    x.fillText('Tanggal Penerbitan',345,lineY+26);
-    x.fillText('Kepala Sekolah',1055,lineY+26);
-    certSeal(x,700,806,50);
-    fitText(x,cert.code?('Kode verifikasi: '+cert.code+'  |  guru-smart-ai.web.id/api/lms/cert?code='+cert.code):' ',904,16,'500','','#647b95',980);
-    x.fillStyle='#8fa2b8';x.font='500 13px Georgia, "Times New Roman", serif';
-    x.fillText('Diterbitkan otomatis melalui E-Learning GURU SMART AI',700,926);
+    certCap(x,700,168);
+    x.fillStyle='#d9a520';certDiamond(x,700,246,11);x.fill();
+    x.fillStyle='#b8860b';certDiamond(x,700,246,4.5);x.fill();
+    x.fillStyle='#5d3413';x.font='800 60px Georgia, "Times New Roman", serif';
+    certSpaced(x,'SERTIFIKAT',700,280,16);
+    x.fillStyle='#9d3527';x.font='700 25px Georgia, "Times New Roman", serif';
+    certSpaced(x,'PENYELESAIAN E-LEARNING',700,322,7);
+    x.fillStyle='#3a4c64';x.font='600 18px Georgia, "Times New Roman", serif';
+    certSpaced(x,'NOMOR INDUK SISWA : '+(siswaSesi&&siswaSesi.nisn?siswaSesi.nisn:'-'),700,356,1.2);
+    x.fillStyle='#6a7c95';x.font='italic 500 17px Georgia, "Times New Roman", serif';
+    x.fillText('Dengan bangga dan penuh penghargaan,',700,388);
+    x.fillStyle='#1e3a66';x.font='italic 700 26px Georgia, "Times New Roman", serif';
+    x.fillText('Diberikan Kepada :',700,420);
+    /* nama siswa (huruf tulis besar) */
+    certFitFont(x,siswaSesi?siswaSesi.name:'Siswa',476,64,1160,
+      'italic 900 {S}px "Brush Script MT","Segoe Script","Lucida Handwriting","Apple Chancery",cursive,Georgia,"Times New Roman",serif','#152a52');
+    x.fillStyle='#6a7c95';x.font='italic 500 17px Georgia, "Times New Roman", serif';
+    x.fillText('Sebagai :',700,530);
+    certFit(x,cert.moduleTitle||'Modul E-Learning',566,30,'800','','#14335e',980);
+    x.fillStyle='#31445e';x.font='500 16.5px Georgia, "Times New Roman", serif';
+    x.fillText('Kegiatan Belajar Mandiri melalui Portal E-Learning',700,602);
+    var kls=(siswaSesi&&siswaSesi.className)?(' \u2014 Kelas '+siswaSesi.className):'';
+    certFit(x,(school+kls).toUpperCase(),630,19,'800','','#22355a',1040);
+    x.fillStyle='#0c7a4d';x.font='700 16.5px Georgia, "Times New Roman", serif';
+    x.fillText('Nilai akhir: '+(cert.score!=null?cert.score:'-')+(cert.total?(' dari '+cert.total+' soal benar'):'')+' \u2014 dinyatakan LULUS',700,658);
+    x.fillStyle='#6a7c95';x.font='italic 500 15px Georgia, "Times New Roman", serif';
+    x.fillText('Demikian sertifikat ini diberikan untuk dapat dipergunakan sebagaimana mestinya.',700,692);
+    x.fillStyle='#22355a';x.font='600 18px Georgia, "Times New Roman", serif';
+    x.fillText('Mengetahui Kepala Sekolah:',700,722);
+    /* stempel + tanda tangan + garis */
+    certStamp(x,700,800,58,school);
+    certSign(x,700,834);
+    x.strokeStyle='#33475e';x.lineWidth=2;
+    x.beginPath();x.moveTo(560,846);x.lineTo(840,846);x.stroke();
+    x.fillStyle='#6a7c95';x.font='500 16px Georgia, "Times New Roman", serif';
+    x.fillText('Kepala Sekolah',700,872);
+    /* ---- QR verifikasi kiri bawah: saat discan, data sertifikat tampil ---- */
+    try{
+      var qr=certQR('https://guru-smart-ai.web.id/api/lms/cert?code='+(cert.code||''));
+      certQRDraw(x,qr,110,700,148);
+    }catch(e){
+      x.fillStyle='#ffffff';x.fillRect(102,692,164,164);
+      x.strokeStyle='#d9a520';x.lineWidth=2;x.strokeRect(102,692,164,164);
+      x.fillStyle='#5a6f8b';x.font='500 12px Georgia, "Times New Roman", serif';
+      x.fillText('QR tidak tersedia',184,774);
+    }
+    x.fillStyle='#22355a';x.font='700 14px Georgia, "Times New Roman", serif';
+    x.fillText('Nomor Sertifikat:',184,880);
+    x.fillStyle='#12315c';x.font='900 17px Georgia, "Times New Roman", serif';
+    x.fillText(cert.code||'-',184,904);
+    x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
+    x.fillText('Diterbitkan: '+dateShort(cert.issuedAt),184,924);
+    /* ---- segel emas kanan bawah ---- */
+    certSeal(x,1216,798,52);
+    x.fillStyle='#8a6100';x.font='800 12px Georgia, "Times New Roman", serif';
+    certSpaced(x,'GURU SMART AI',1216,908,3);
+    x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
+    x.fillText('Sistem E-Learning',1216,926);
+    /* footer */
+    x.fillStyle='#8fa2b8';x.font='500 12.5px Georgia, "Times New Roman", serif';
+    x.fillText('Diterbitkan otomatis melalui E-Learning GURU SMART AI \u2014 guru-smart-ai.web.id',700,948);
     var url=c.toDataURL('image/png');
     var box=$('gelCertImg');
     if(box)box.innerHTML='<img alt="Sertifikat" src="'+url+'"/>';
@@ -548,7 +896,8 @@
       +'<div style="max-width:1020px;margin:0 auto;padding:8px 4px 60px" id="gelGuru">'
       +'<div class="gel-card" style="background:linear-gradient(135deg,#eaf3ff,#f6f9ff)">'
       +'<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">'
-      +'<div><h1 class="gel-title" style="font-size:22px">E-Learning / LMS</h1><div class="gel-sub">Belajar mandiri siswa: modul materi, kuis pilihan ganda, sertifikat otomatis. <b>Fitur aplikasi</b> &#8212; siswa masuk dengan NISN + tanggal lahir.</div></div>'
+      +'<div><h1 class="gel-title" style="font-size:22px">E-Learning / LMS</h1><div class="gel-sub">Belajar mandiri siswa: modul materi, kuis pilihan ganda, sertifikat otomatis. <b>Fitur aplikasi</b> &#8212; siswa masuk dengan NISN + tanggal lahir.</div>'
+      +'<div class="gel-note" style="margin-top:5px">&#128100; Data mengikuti akun yang login: <span class="gel-kbd">'+esc(guruAcctEmail||('akun '+acctSuffix()))+'</span> &#8212; tersimpan terpisah untuk tiap akun guru, aman dipakai bergantian di perangkat yang sama.</div></div>'
       +'<div class="gel-row"><span class="gel-chip '+(guruCfg.enabled?'on':'off')+'" id="gelChip">'+(guruCfg.enabled?'AKTIF':'NONAKTIF')+'</span>'
       +'<button type="button" class="gel-btn sm" id="gelPreview">Lihat sebagai Siswa</button></div></div></div>'
 
@@ -905,14 +1254,19 @@
   }
   function loadConfig(opts){
     opts=opts||{};
-    getValidToken().then(function(token){
-      if(!token)return;
-      return apiGet('/config',token).then(function(j){
-        if(j.__status>=400)return;
+    return waitForAppData().then(getAuth).then(function(a){
+      var myUid=a.uid;
+      applyAccount(a.uid,a.email);   /* jaga-jaga bila akun berganti */
+      if(!a.token)return null;
+      return apiGet('/config',a.token).then(function(j){
+        if(j.__status>=400)return null;
+        if(guruAcct!==myUid)return null;   /* akun berganti saat fetch -> buang jawaban usang */
         if(!guruDirty){
-          /* belum ada editan lokal -> terima data server apa adanya */
+          /* belum ada editan lokal -> terima data server akun ini apa adanya,
+             lalu jadikan draft lokal agar render ulang tidak menimpa balik */
           guruCfg={enabled:!!j.enabled,school:j.school||guruCfg.school,slug:j.slug||guruCfg.slug,intro:j.intro||'',logo:(trim(j.logo)||guruCfg.logo||''),modules:Array.isArray(j.modules)?j.modules:[]};
           stuList=Array.isArray(j.students)?j.students:stuList;
+          writeDraft();
         }else{
           /* ada editan lokal yang belum tersimpan -> JANGAN ditimpa server;
              ambil siswa server hanya bila lokal masih kosong */
@@ -923,8 +1277,8 @@
         updateStuCount();
         renderResults(j.certs||[],j.attempts||[]);
         if(opts.rerender&&!guruDirty)guruRender();
-      }).catch(function(){});
-    });
+      });
+    }).catch(function(){});
   }
   function renderResults(certs,attempts){
     var box=$('gelResultBox');if(!box)return;
@@ -959,7 +1313,7 @@
     if(mode==='siswa'||!mode){
       try{
         var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');
-        if(s&&s.slug&&s.nisn&&(!presetSlug||String(s.slug)===String(presetSlug).toLowerCase())){siswaSesi=s;siswaCerts=readCerts(s.slug);siswaLoadHome();return;}
+        if(s&&s.slug&&s.nisn&&(!presetSlug||String(s.slug)===String(presetSlug).toLowerCase())){siswaSesi=s;siswaCerts=readCerts(s.slug,s.nisn);siswaLoadHome();return;}
       }catch(e){}
       siswaRenderLogin(presetSlug||'');
     }
@@ -969,7 +1323,11 @@
     var role=(window.currentUser&&(window.currentUser.role||window.currentUser.user_metadata&&window.currentUser.user_metadata.role))||'guru';
     closeOverlay();
     if(String(role)==='siswa'){openOverlay('siswa');return;}
-    guruRender();
+    /* Tentukan akun yang login dulu, lalu render panel dengan data akun itu */
+    waitForAppData().then(getAuth).then(function(a){
+      applyAccount(a.uid,a.email);
+      guruRender();
+    });
   };
   /* Dari layar login / tautan dibagikan guru */
   window.gsOpenELearning=function(mode,slug){openOverlay(mode||'siswa',slug||'');};
