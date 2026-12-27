@@ -22,7 +22,8 @@
   var LS_DRAFT='gs_el_draft_v1';        /* draft guru (lokal, PER AKUN login aplikasi) */
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
-  var VER='gs20261228acct1';
+  var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
+  var VER='gs20261228logofix6';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -192,6 +193,7 @@
   /* ============ state ============ */
   var guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
   var guruDirty=false;   /* true bila guru sudah mengubah data & belum tersimpan */
+  var guruLogoSaved=false; /* true bila logo di panel sudah benar-benar tersimpan di server */
   var cfgLoaded=false;   /* config server sudah dimuat sekali */
   var guruAcct='';       /* id akun guru pemilik guruCfg (data per akun login) */
   var guruAcctEmail='';  /* email akun yang sedang login (tampil di panel) */
@@ -382,6 +384,10 @@
       var btn=$('gelSubmit');btn.disabled=true;btn.textContent='Menilai jawaban...';
       apiPost('/grade',{slug:siswaSesi.slug,nisn:siswaSesi.nisn,dob:siswaSesi.dob,moduleId:m.id,answers:answers}).then(function(j){
         if(j.__status>=400)fail(j);
+        /* Logo & profil tanda tangan terkini ikut dari server: sesi lama (tersimpan
+           sebelum logo dipasang) tetap menggambar sertifikat dengan logo terbaru. */
+        if(j.logo){siswaSesi.logo=j.logo;if(pubInfo)pubInfo.logo=j.logo;try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}}
+        if(j.certProfile&&siswaSesi)siswaSesi.certProfile=j.certProfile||{};
         if(j.cert){siswaCerts[m.id]=j.cert;writeCerts(siswaSesi.slug,siswaSesi.nisn);}
         siswaRenderResult(j);
       }).catch(function(err){
@@ -428,18 +434,29 @@
       +'</div></div></div>';
     $('gelBackBtn').onclick=function(){curCert=null;siswaRenderHome();};
     var logoSrc=(pubInfo&&pubInfo.logo)||(siswaSesi&&siswaSesi.logo)||'';
-    function renderLogo(src){
-      if(!src){paintCert(null);return;}
-      var logo=new Image();
-      logo.onload=function(){paintCert(logo);};
-      logo.onerror=function(){
-        paintCert(null);
-        var el=$('gelCertImg');
-        if(el){var msg=document.createElement('div');msg.className='gel-note';msg.textContent='Logo sertifikat gagal dimuat. Admin perlu menyimpan ulang logo E-Learning.';el.appendChild(msg);}
-      };
-      logo.src=src;
+    function certLogoNote(){
+      var el=$('gelCertImg');
+      if(el){var msg=document.createElement('div');msg.className='gel-note';msg.textContent='Logo sekolah gagal dimuat \u2014 sertifikat memakai logo GURU SMART AI. Admin perlu menyimpan ulang logo E-Learning.';el.appendChild(msg);}
     }
-    renderLogo(logoSrc);
+    /* Lingkaran medali sertifikat SELALU bergambar logo:
+       1) logo sekolah dari server; 2) bila gagal dimuat -> logo GURU SMART AI bawaan;
+       3) bila sesi lama tidak membawa logo, ambil dulu logo terkini dari server. */
+    function tryCertLogo(srcs,schoolFailed){
+      if(!srcs.length){paintCert(null);if(schoolFailed)certLogoNote();return;}
+      var logo=new Image();
+      logo.crossOrigin='anonymous'; /* cegah kanvas tertaint bila logo berupa URL */
+      logo.onload=function(){paintCert(logo);if(schoolFailed)certLogoNote();};
+      logo.onerror=function(){tryCertLogo(srcs.slice(1),schoolFailed||srcs[0]!==CERT_FALLBACK_LOGO);};
+      logo.src=srcs[0];
+    }
+    if(logoSrc){tryCertLogo([logoSrc,CERT_FALLBACK_LOGO],false);}
+    else{
+      apiGet('/public?slug='+encodeURIComponent((siswaSesi&&siswaSesi.slug)||'')).then(function(j){
+        var lv=(j&&j.__status<400&&j.logo)?String(j.logo):'';
+        if(lv){if(siswaSesi)siswaSesi.logo=lv;if(pubInfo)pubInfo.logo=lv;}
+        tryCertLogo(lv?[lv,CERT_FALLBACK_LOGO]:[CERT_FALLBACK_LOGO],false);
+      }).catch(function(){tryCertLogo([CERT_FALLBACK_LOGO],false);});
+    }
   }
   function dateShort(v){
     var d=v?new Date(v):new Date();
@@ -927,7 +944,7 @@
       +'<label class="gel-field"><span>Kode sekolah untuk siswa masuk (huruf kecil/angka, tanpa spasi)</span><input id="gelSlug" value="'+esc(guruCfg.slug)+'" placeholder="contoh: smp-nusantara" autocapitalize="off"/></label>'
       +'<label class="gel-field gel-wide"><span>Sambutan untuk siswa (opsional)</span><textarea id="gelIntro" placeholder="Selamat belajar! Kerjakan modul dan kuis, lalu raih sertifikatmu.">'+esc(guruCfg.intro)+'</textarea></label>'
       +'<div class="gel-field"><span>Status E-Learning</span><select id="gelEnabled"><option value="1"'+(guruCfg.enabled?' selected':'')+'>AKTIF &#8212; siswa dapat masuk &amp; belajar</option><option value="0"'+(!guruCfg.enabled?' selected':'')+'>NONAKTIF &#8212; portal ditutup</option></select></div>'
-      +'<div class="gel-field"><span>Logo sertifikat (opsional)</span><div class="gel-row">'+(guruCfg.logo?'<img src="'+esc(guruCfg.logo)+'" alt="logo" style="width:46px;height:46px;object-fit:contain;border:1px solid #dbe6f4;border-radius:10px;background:#fff"/>':'')+'<input type="file" id="gelLogoFile" accept="image/*" style="font-size:11.5px"/><button type="button" class="gel-btn sm" id="gelLogoKop">Ambil dari Kop Surat</button>'+(guruCfg.logo?'<button type="button" class="gel-btn sm dgr" id="gelLogoDel">Hapus</button>':'')+'</div></div>'
+      +'<div class="gel-field"><span>Logo sertifikat (opsional)</span><div class="gel-row">'+(guruCfg.logo?'<img src="'+esc(guruCfg.logo)+'" alt="logo" style="width:46px;height:46px;object-fit:contain;border:1px solid #dbe6f4;border-radius:10px;background:#fff"/>':'')+'<input type="file" id="gelLogoFile" accept="image/*" style="font-size:11.5px"/><button type="button" class="gel-btn sm" id="gelLogoKop">Ambil dari Kop Surat</button>'+(guruCfg.logo?'<button type="button" class="gel-btn sm dgr" id="gelLogoDel">Hapus</button>':'')+'</div><div class="gel-note" id="gelLogoState" style="margin-top:4px"></div></div>'
       +'</div>'
       +'<div class="gel-msg" id="gelCfgMsg"></div></div>'
 
@@ -964,13 +981,18 @@
     $('gelEnabled').addEventListener('change',function(){guruCfg.enabled=this.value==='1';guruDirty=true;writeDraft();refreshChips();toast(guruCfg.enabled?'E-Learning akan AKTIF setelah disimpan ke server.':'E-Learning akan ditutup setelah disimpan.');});
     $('gelLogoFile').addEventListener('change',function(e){
       var f=e.target.files&&e.target.files[0];if(!f)return;
-      imageToLogo(f,function(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;writeDraft();guruRender();toast('Logo sertifikat siap.','ok');});
+      imageToLogo(f,function(dataUrl){
+        if(!dataUrl){toast('Gagal membaca gambar logo. Gunakan file PNG/JPG lain (maks 600 KB setelah dimampatkan).','err');return;}
+        guruCfg.logo=dataUrl;guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();
+        toast('Logo sertifikat siap. Menyimpan ke server...','ok');
+        saveLogoNow();
+      });
     });
     $('gelLogoKop').onclick=function(){fetchKopLogo(function(dataUrl){
-      if(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;writeDraft();guruRender();toast('Logo diambil dari Kop Surat aplikasi.','ok');}
+      if(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();toast('Logo diambil dari Kop Surat aplikasi. Menyimpan ke server...','ok');saveLogoNow();}
       else toast('Kop surat aplikasi belum memiliki logo. Unggah manual atau isi Kop Surat di Pengaturan.','err');
     });};
-    if($('gelLogoDel'))$('gelLogoDel').onclick=function(){guruCfg.logo='';guruDirty=true;writeDraft();guruRender();};
+    if($('gelLogoDel'))$('gelLogoDel').onclick=function(){guruCfg.logo='';guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();saveLogoNow();};
     $('gelCopyLink').onclick=function(){copyText(shareUrl(),'Tautan siswa sudah disalin. Bagikan ke siswa lewat WhatsApp/grup kelas.');};
     $('gelWaLink').onclick=function(){
       var t='E-Learning '+((guruCfg.school||'Sekolah'))+' \u2014 belajar mandiri & kuis dengan sertifikat. Masuk dengan NISN + tanggal lahir: '+shareUrl();
@@ -988,6 +1010,7 @@
     $('gelLoadRes').onclick=loadResults;
     $('gelSave').onclick=saveLms;
     refreshChips();
+    logoStateRender();
     updateStuCount();
     if(!cfgLoaded){cfgLoaded=true;loadConfig({rerender:true});}
   }
@@ -995,6 +1018,31 @@
     var chip=$('gelChip');if(!chip)return;
     chip.textContent=guruCfg.enabled?'AKTIF':'NONAKTIF';
     chip.className='gel-chip '+(guruCfg.enabled?'on':'off');
+  }
+  /* Status logo sertifikat: penyebab paling sering "logo tidak tampil di sertifikat"
+     adalah logo baru ada di draft lokal, belum dikirim ke server. Panel kini
+     menampilkan apakah logo sudah benar-benar tersimpan di server. */
+  function logoStateRender(){
+    var el=$('gelLogoState');if(!el)return;
+    if(!guruCfg.logo){el.innerHTML='Belum ada logo sekolah &#8212; sertifikat otomatis memakai logo GURU SMART AI.';el.style.color='#5a6f8b';return;}
+    if(guruLogoSaved){el.innerHTML='&#9989; Logo tersimpan di server &amp; tampil di sertifikat siswa.';el.style.color='#0c7a4d';}
+    else{el.innerHTML='&#9888;&#65039; Logo belum tersimpan di server. Penyimpanan otomatis sedang berjalan; bila gagal, klik <b>Simpan E-Learning ke Server</b>.';el.style.color='#9a6b00';}
+  }
+  /* Simpan HANYA logo sertifikat ke server (endpoint khusus /save-logo):
+     modul & siswa tidak disentuh, jadi aman dipanggil segera setelah guru
+     mengunggah/menghapus logo &#8212; tanpa menunggu tombol Simpan. */
+  function saveLogoNow(){
+    getValidToken().then(function(token){
+      if(!token)throw new Error('Sesi login tidak ditemukan. Masuk kembali ke aplikasi lalu ulangi.');
+      return apiPost('/save-logo',{logo:guruCfg.logo||''},token);
+    }).then(function(j){
+      if(j.__status>=400)fail(j);
+      guruLogoSaved=true;logoStateRender();
+      toast(guruCfg.logo?'Logo tersimpan di server \u2014 sekarang tampil di sertifikat siswa.':'Logo dihapus dari server.','ok');
+    }).catch(function(e){
+      logoStateRender();
+      toast(e.message+' Logo tetap ikut tersimpan bila klik "Simpan E-Learning ke Server".','err');
+    });
   }
   function shareUrl(){
     var base=location.origin+location.pathname;
@@ -1277,6 +1325,7 @@
     }).then(function(j){
       if(j.__status>=400)fail(j);
       guruDirty=false;
+      guruLogoSaved=true;logoStateRender();
       btn.disabled=false;btn.textContent='Simpan E-Learning ke Server';
       toast('E-Learning tersimpan: '+j.modules+' modul, '+j.students+' siswa. '+(guruCfg.enabled?'Siswa sudah bisa masuk lewat tautan.':'Status masih NONAKTIF.'),'ok');
       loadConfig();
@@ -1308,6 +1357,7 @@
           if((!guruCfg.modules||!guruCfg.modules.length)&&Array.isArray(j.modules)&&j.modules.length)guruCfg.modules=j.modules;
         }
         if(guruCfg.slug){var s=shareUrl();var el=$('gelShareLink');if(el)el.textContent=s;}
+        guruLogoSaved=(guruCfg.logo===trim(j.logo)); /* logo panel == logo server -> sudah tersimpan */
         updateStuCount();
         renderResults(j.certs||[],j.attempts||[]);
         if(opts.rerender&&!guruDirty)guruRender();
