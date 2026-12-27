@@ -23,7 +23,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261228logofix6';
+  var VER='gs20261228logofix7';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -647,8 +647,8 @@
     };
   }
   /* ===== ornamen & gambar sertifikat gaya PIAGAM PENGHARGAAN CETAKAN SEKOLAH:
-     latar krem bertekstur batik, bingkai emas, segitiga sudut, topi wisuda dengan
-     pita CONGRATULATION, stempel, QR verifikasi kiri bawah, segel emas kanan bawah ===== */
+     latar krem bertekstur batik, bingkai emas, segitiga sudut, logo sekolah di
+     tengah atas, stempel, QR verifikasi kiri bawah, segel emas kanan bawah ===== */
   function certDiamond(x,cx,cy,r){x.beginPath();x.moveTo(cx,cy-r);x.lineTo(cx+r,cy);x.lineTo(cx,cy+r);x.lineTo(cx-r,cy);x.closePath();}
   function certStar(x,cx,cy,ro,ri){x.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,r=(i%2)?ri:ro;if(i===0)x.moveTo(cx+r*Math.cos(a),cy+r*Math.sin(a));else x.lineTo(cx+r*Math.cos(a),cy+r*Math.sin(a));}x.closePath();}
   /* segel emas berpita (kanan bawah, menyeimbangkan QR di kiri) */
@@ -701,42 +701,6 @@
     x.fillStyle='#fdf5e0';
     x.beginPath();x.moveTo(0,0);x.lineTo(52,0);x.lineTo(0,52);x.closePath();x.fill();
     x.restore();
-  }
-  /* topi wisuda + pita CONGRATULATION (tengah atas) */
-  function certCap(x,cx,cy){
-    var g=x.createLinearGradient(cx-95,cy+22,cx+95,cy+46);
-    g.addColorStop(0,'#a87808');g.addColorStop(0.5,'#f2dc9b');g.addColorStop(1,'#a87808');
-    x.beginPath();
-    x.moveTo(cx-92,cy+22);x.quadraticCurveTo(cx,cy+46,cx+92,cy+22);
-    x.lineTo(cx+92,cy+40);x.quadraticCurveTo(cx,cy+64,cx-92,cy+40);
-    x.closePath();x.fillStyle=g;x.fill();
-    x.strokeStyle='#8a6100';x.lineWidth=1.3;x.stroke();
-    x.fillStyle='#c89212';
-    x.beginPath();x.moveTo(cx-92,cy+22);x.lineTo(cx-108,cy+33);x.lineTo(cx-92,cy+44);x.closePath();x.fill();
-    x.beginPath();x.moveTo(cx+92,cy+22);x.lineTo(cx+108,cy+33);x.lineTo(cx+92,cy+44);x.closePath();x.fill();
-    /* dasar topi */
-    x.fillStyle='#2f2f31';
-    x.beginPath();x.moveTo(cx-24,cy-6);x.lineTo(cx+24,cy-6);x.lineTo(cx+17,cy+14);x.lineTo(cx-17,cy+14);x.closePath();x.fill();
-    /* kepingan (mortarboard) */
-    var cg=x.createLinearGradient(cx-84,cy-32,cx+84,cy+32);
-    cg.addColorStop(0,'#454549');cg.addColorStop(0.5,'#131317');cg.addColorStop(1,'#060608');
-    x.fillStyle=cg;
-    x.beginPath();x.moveTo(cx,cy-32);x.lineTo(cx+84,cy);x.lineTo(cx,cy+32);x.lineTo(cx-84,cy);x.closePath();x.fill();
-    x.strokeStyle='#5d5d64';x.lineWidth=1.5;x.stroke();
-    /* tassel emas */
-    x.strokeStyle='#d9a520';x.lineWidth=2.6;
-    x.beginPath();x.moveTo(cx,cy-2);x.quadraticCurveTo(cx+58,cy+2,cx+64,cy+22);x.lineTo(cx+66,cy+40);x.stroke();
-    x.fillStyle='#d9a520';
-    x.beginPath();x.arc(cx+66,cy+44,5.5,0,Math.PI*2);x.fill();
-    x.beginPath();x.arc(cx,cy-4,4,0,Math.PI*2);x.fill();
-    /* teks pita melengkung */
-    x.fillStyle='#3d250b';x.font='800 12px Georgia, "Times New Roman", serif';
-    x.textAlign='center';x.textBaseline='middle';
-    var t='CONGRATULATION';
-    for(var i=0;i<t.length;i++){
-      var px=cx-76+i*11.4,k=(px-cx)/92;
-      x.fillText(t[i],px,cy+33+(1-k*k)*9);
-    }
   }
   /* stempel ungu transparan dengan teks melingkar (di area tanda tangan) */
   function certStamp(x,cx,cy,r,txt){
@@ -819,26 +783,27 @@
     x.lineWidth=1.3;x.strokeRect(32,32,W-64,H-64);
     /* ---- segitiga sudut kiri atas & kanan bawah ---- */
     certTri(x,0,0,1,1);certTri(x,W,H,-1,-1);
-    /* ---- logo sekolah kiri atas (medali putih berlingkar emas) ---- */
-    var lx=150,ly=145;
-    if(logo&&logo.width){
-      try{
-        x.fillStyle='#ffffff';x.beginPath();x.arc(lx,ly,78,0,Math.PI*2);x.fill();
-        x.strokeStyle='#d9a520';x.lineWidth=2.5;x.beginPath();x.arc(lx,ly,78,0,Math.PI*2);x.stroke();
-        var lw2=logo.width,lh2=logo.height,sc=Math.min(108/lw2,108/lh2);
-        x.save();x.beginPath();x.arc(lx,ly,74,0,Math.PI*2);x.clip();
-        x.drawImage(logo,lx-lw2*sc/2,ly-lh2*sc/2,lw2*sc,lh2*sc);x.restore();
-      }catch(e){}
-    }else{
-      x.fillStyle='#d9a520';certDiamond(x,lx,ly,12);x.fill();
-      x.fillStyle='#b8860b';certDiamond(x,lx,ly,5);x.fill();
-    }
-    /* ornamen diamond kanan atas */
+    /* ---- ornamen diamond kiri atas & kanan atas (logo sekolah kini di tengah atas) ---- */
+    x.fillStyle='#d9a520';certDiamond(x,126,122,12);x.fill();
+    x.fillStyle='#b8860b';certDiamond(x,126,122,5);x.fill();
     x.fillStyle='#d9a520';certDiamond(x,W-126,122,12);x.fill();
     x.fillStyle='#b8860b';certDiamond(x,W-126,122,5);x.fill();
     /* ---- isi sertifikat ---- */
     x.textAlign='center';x.textBaseline='middle';
-    certCap(x,700,168);
+    /* ---- logo sertifikat tengah atas (menggantikan topi wisuda): medali putih berlingkar emas ---- */
+    var ccx=700,ccy=162;
+    if(logo&&logo.width){
+      try{
+        x.fillStyle='#ffffff';x.beginPath();x.arc(ccx,ccy,68,0,Math.PI*2);x.fill();
+        x.strokeStyle='#d9a520';x.lineWidth=2.5;x.beginPath();x.arc(ccx,ccy,68,0,Math.PI*2);x.stroke();
+        var lw2=logo.width,lh2=logo.height,sc=Math.min(94/lw2,94/lh2);
+        x.save();x.beginPath();x.arc(ccx,ccy,64,0,Math.PI*2);x.clip();
+        x.drawImage(logo,ccx-lw2*sc/2,ccy-lh2*sc/2,lw2*sc,lh2*sc);x.restore();
+      }catch(e){}
+    }else{
+      x.fillStyle='#d9a520';certDiamond(x,ccx,ccy,12);x.fill();
+      x.fillStyle='#b8860b';certDiamond(x,ccx,ccy,5);x.fill();
+    }
     x.fillStyle='#d9a520';certDiamond(x,700,246,11);x.fill();
     x.fillStyle='#b8860b';certDiamond(x,700,246,4.5);x.fill();
     x.fillStyle='#5d3413';x.font='800 60px Georgia, "Times New Roman", serif';
