@@ -290,7 +290,7 @@
       var btn=$('gelLoginBtn');btn.disabled=true;btn.textContent='Memeriksa...';
       apiPost('/login',{slug:slug,nisn:nisn,dob:dob}).then(function(j){
         if(j.__status>=400)fail(j);
-        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:dob,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),certProfile:j.certProfile||{}};
+        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:dob,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
         siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
@@ -308,7 +308,7 @@
       +'<div class="gel-card gel-center"><div class="gel-note">Mengambil modul E-Learning...</div></div></div>';
     apiGet('/public?slug='+encodeURIComponent(siswaSesi.slug)).then(function(j){
       if(j.__status>=400)fail(j);
-      pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',logo:j.logo||'',modules:Array.isArray(j.modules)?j.modules:[]};
+      pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',logo:j.logo||siswaSesi.logo||'',modules:Array.isArray(j.modules)?j.modules:[]};
       siswaRenderHome();
     }).catch(function(err){
       var ov2=ovInner();
@@ -427,11 +427,19 @@
       +'<button type="button" class="gel-btn" id="gelCertPrint">Cetak</button>'
       +'</div></div></div>';
     $('gelBackBtn').onclick=function(){curCert=null;siswaRenderHome();};
-    var logo=new Image();
-    logo.onload=function(){paintCert(logo);};
-    logo.onerror=function(){paintCert(null);};
-    var logoSrc=(pubInfo&&pubInfo.logo)||'';
-    if(logoSrc)logo.src=logoSrc;else paintCert(null);
+    var logoSrc=(pubInfo&&pubInfo.logo)||(siswaSesi&&siswaSesi.logo)||'';
+    function renderLogo(src){
+      if(!src){paintCert(null);return;}
+      var logo=new Image();
+      logo.onload=function(){paintCert(logo);};
+      logo.onerror=function(){
+        paintCert(null);
+        var el=$('gelCertImg');
+        if(el){var msg=document.createElement('div');msg.className='gel-note';msg.textContent='Logo sertifikat gagal dimuat. Admin perlu menyimpan ulang logo E-Learning.';el.appendChild(msg);}
+      };
+      logo.src=src;
+    }
+    renderLogo(logoSrc);
   }
   function dateShort(v){
     var d=v?new Date(v):new Date();
@@ -795,13 +803,13 @@
     /* ---- segitiga sudut kiri atas & kanan bawah ---- */
     certTri(x,0,0,1,1);certTri(x,W,H,-1,-1);
     /* ---- logo sekolah kiri atas (medali putih berlingkar emas) ---- */
-    var lx=126,ly=122;
+    var lx=150,ly=145;
     if(logo&&logo.width){
       try{
-        x.fillStyle='#ffffff';x.beginPath();x.arc(lx,ly,62,0,Math.PI*2);x.fill();
-        x.strokeStyle='#d9a520';x.lineWidth=2.5;x.beginPath();x.arc(lx,ly,62,0,Math.PI*2);x.stroke();
-        var lw2=logo.width,lh2=logo.height,sc=Math.min(88/lw2,88/lh2);
-        x.save();x.beginPath();x.arc(lx,ly,58,0,Math.PI*2);x.clip();
+        x.fillStyle='#ffffff';x.beginPath();x.arc(lx,ly,78,0,Math.PI*2);x.fill();
+        x.strokeStyle='#d9a520';x.lineWidth=2.5;x.beginPath();x.arc(lx,ly,78,0,Math.PI*2);x.stroke();
+        var lw2=logo.width,lh2=logo.height,sc=Math.min(108/lw2,108/lh2);
+        x.save();x.beginPath();x.arc(lx,ly,74,0,Math.PI*2);x.clip();
         x.drawImage(logo,lx-lw2*sc/2,ly-lh2*sc/2,lw2*sc,lh2*sc);x.restore();
       }catch(e){}
     }else{
