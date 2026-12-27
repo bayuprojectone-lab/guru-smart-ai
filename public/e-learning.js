@@ -308,7 +308,7 @@
       +'<div class="gel-card gel-center"><div class="gel-note">Mengambil modul E-Learning...</div></div></div>';
     apiGet('/public?slug='+encodeURIComponent(siswaSesi.slug)).then(function(j){
       if(j.__status>=400)fail(j);
-      pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',modules:Array.isArray(j.modules)?j.modules:[]};
+      pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',logo:j.logo||'',modules:Array.isArray(j.modules)?j.modules:[]};
       siswaRenderHome();
     }).catch(function(err){
       var ov2=ovInner();
@@ -1256,7 +1256,16 @@
         return DB.get('school_profile');
       }).then(function(rows){
         var p=(rows&&rows[0])||{}; if(!p.principal && window.__certProfile) p=window.__certProfile;
-        return apiPost('/save',{certProfile:{name:p.principal||'',nik:p.principal_nip||'',sign:p.principal_sign||'',stamp:p.principal_stamp||''},slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules,students:stuList},token);});
+        function asset(v){
+          if(!v)return Promise.resolve('');
+          var src=fixStorageUrl(String(v));
+          if(!src)return Promise.reject(new Error('Format gambar profil tidak dikenali.'));
+          return new Promise(function(resolve,reject){imageToLogoUrl(src,function(data){if(data)resolve(data);else reject(new Error('Gagal membaca gambar profil. Periksa akses gambar lalu simpan ulang.'));});});
+        }
+        return Promise.all([asset(p.principal_sign),asset(p.principal_stamp)]).then(function(img){
+          return apiPost('/save',{certProfile:{name:p.principal||'',nik:p.principal_nip||'',sign:img[0],stamp:img[1]},slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules,students:stuList},token);
+        });
+      });
     }).then(function(j){
       if(j.__status>=400)fail(j);
       guruDirty=false;
