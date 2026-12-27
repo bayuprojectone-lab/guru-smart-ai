@@ -4,17 +4,25 @@
    tanggal lahir, baca materi, kerjakan kuis, dan bila lulus sertifikat terbit otomatis
    (unduh PNG / cetak) dengan nomor yang dapat diverifikasi di /api/lms/cert?code=...
    Data tersimpan di Worker (D1) milik akun sekolah; kunci jawaban tidak pernah dikirim
-   ke perangkat siswa — penilaian dilakukan server (/api/lms/grade). */
+   ke perangkat siswa — penilaian dilakukan server (/api/lms/grade).
+   Guru dapat membuat soal/kuis OTOMATIS dengan AI (Puter AI) atau menulis soal manual. */
 (function(){
   'use strict';
   if (window.__GS_ELEARNING__) return;
   window.__GS_ELEARNING__ = true;
 
-  var LMS_API='https://guru-smart-ai.web.id/api/lms';
+  /* Basis API E-Learning: coba domain utama, lalu origin aplikasi (bila berbeda)
+     sebagai cadangan agar simpan tidak gagal hanya karena CORS/origin. */
+  var LMS_BASES=['https://guru-smart-ai.web.id/api/lms'];
+  try{
+    var locOrigin=String(location.origin||'');
+    if(/^https?:/.test(locOrigin)&&locOrigin!=='https://guru-smart-ai.web.id'&&LMS_BASES.indexOf(locOrigin+'/api/lms')<0)LMS_BASES.push(locOrigin+'/api/lms');
+  }catch(e){}
+  var LMS_API=LMS_BASES[0];
   var LS_DRAFT='gs_el_draft_v1';        /* draft guru (lokal, sebelum disimpan ke server) */
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah */
-  var VER='gs20261228certmotif1';
+  var VER='gs20261228elai1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -30,15 +38,33 @@
       return sb.auth.refreshSession().then(function(rr){var ns=rr&&rr.data&&rr.data.session;return ns&&ns.access_token?ns.access_token:'';}).catch(function(){return '';});
     }).catch(function(){return '';});
   }
+  function netErr(e){return e&&((e.name==='TypeError')||/Failed to fetch|NetworkError|network/i.test(String(e.message||'')));}
+  function apiReq(path,opts){
+    var i=0;
+    function attempt(){
+      LMS_API=LMS_BASES[i];
+      return fetch(LMS_API+path,opts).then(function(r){
+        return r.text().then(function(t){
+          var j=null;try{j=JSON.parse(t);}catch(_){j=null;}
+          if(j==null){
+            if(r.status===404||r.status===405)throw new Error('Worker belum memiliki endpoint E-Learning (HTTP '+r.status+'). Deploy ulang berkas worker terbaru (src/index.js), lalu coba lagi.');
+            throw new Error('Server merespons tidak valid (HTTP '+r.status+'). Bila berlanjut, deploy ulang Cloudflare Worker terbaru.');
+          }
+          j.__status=r.status;return j;
+        });
+      }).catch(function(e){
+        if(netErr(e)&&i+1<LMS_BASES.length){i++;return attempt();}
+        if(netErr(e))throw new Error('Tidak dapat menghubungi server E-Learning. Periksa koneksi internet; jika tetap gagal, deploy ulang Cloudflare Worker terbaru.');
+        throw e;
+      });
+    }
+    return attempt();
+  }
   function apiGet(path,token){
-    return fetch(LMS_API+path,{method:'GET',mode:'cors',cache:'no-store',headers:token?{'Authorization':'Bearer '+token}:{}}).then(function(r){
-      return r.json().catch(function(){throw new Error('Server merespons tidak valid (HTTP '+r.status+').');}).then(function(j){j.__status=r.status;return j;});
-    });
+    return apiReq(path,{method:'GET',mode:'cors',cache:'no-store',headers:token?{'Authorization':'Bearer '+token}:{}},true);
   }
   function apiPost(path,body,token){
-    return fetch(LMS_API+path,{method:'POST',mode:'cors',cache:'no-store',headers:Object.assign({'Content-Type':'application/json'},token?{'Authorization':'Bearer '+token}:{}),body:JSON.stringify(body||{})}).then(function(r){
-      return r.json().catch(function(){throw new Error('Server merespons tidak valid (HTTP '+r.status+').');}).then(function(j){j.__status=r.status;return j;});
-    });
+    return apiReq(path,{method:'POST',mode:'cors',cache:'no-store',headers:Object.assign({'Content-Type':'application/json'},token?{'Authorization':'Bearer '+token}:{}),body:JSON.stringify(body||{})});
   }
   function fail(j){throw new Error((j&&j.error)||('Permintaan gagal (HTTP '+((j&&j.__status)||0)+').'));}
   var BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -131,6 +157,8 @@
     +'.gel-inner{min-height:100%}'
     +'.gel-link{color:#1c56ad;font-weight:800;text-decoration:none}'
     +'.gel-link:hover{text-decoration:underline}'
+    +'.gel-btn.ai{background:linear-gradient(115deg,#6d28d9,#a855f7);color:#fff;border-color:#a855f7}'
+    +'.gel-btn.ai:disabled{opacity:.65;cursor:progress}'
     +'@media(max-width:640px){.gel-grid{grid-template-columns:1fr}.gel-stat{grid-template-columns:repeat(2,minmax(0,1fr))}.gel-wrap{padding:12px 10px 50px}.gel-title{font-size:17px}}';
     var st=document.createElement('style');st.setAttribute('data-gel','1');st.textContent=css;document.head.appendChild(st);
   })();
@@ -146,6 +174,8 @@
 
   /* ============ state ============ */
   var guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
+  var guruDirty=false;   /* true bila guru sudah mengubah data & belum tersimpan */
+  var cfgLoaded=false;   /* config server sudah dimuat sekali */
   var siswaSesi=null;   /* {slug,nisn,dob,name,className,school} */
   var pubInfo=null;     /* {school,intro,modules[]} */
   var siswaCerts={};    /* module_id -> cert */
@@ -540,7 +570,8 @@
 
       +'<div class="gel-card"><div class="gel-h">3 &#183; Modul Materi &amp; Kuis</div>'
       +'<div id="gelMods">'+modHtml+'</div>'
-      +'<div class="gel-row" style="margin-top:10px"><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul</button></div></div>'
+      +'<div class="gel-row" style="margin-top:10px"><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul</button><input id="gelAiTopic" placeholder="Topik modul otomatis (AI), contoh: Sistem Tata Surya" style="flex:1;min-width:210px;border:1px solid #d4c6f2;border-radius:10px;padding:10px 12px;font:inherit;font-size:13px;background:#faf7ff"/><button type="button" class="gel-btn ai" id="gelModAi">&#10024; Modul + Kuis Otomatis (AI)</button></div>'
+      +'<div class="gel-note" style="margin-top:6px">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Soal tetap bisa dibuat manual lewat tombol <b>+ Tambah Soal (manual)</b> di tiap modul.</div></div>'
 
       +'<div class="gel-card"><div class="gel-h">4 &#183; Siswa yang Bisa Masuk</div>'
       +'<div class="gel-note">Siswa masuk dengan <b>NISN + tanggal lahir</b>. Data diambil dari <b>Data Siswa</b> aplikasi &#8212; pastikan NISN dan tanggal lahir tiap siswa sudah terisi di sana.</div>'
@@ -558,19 +589,19 @@
 
     /* ---- event pengaturan ---- */
     $('gelPreview').onclick=function(){openOverlay('siswa',guruCfg.slug);};
-    $('gelSchool').addEventListener('input',function(){guruCfg.school=this.value;writeDraft();});
-    $('gelSlug').addEventListener('input',function(){guruCfg.slug=slugify(this.value);writeDraft();});
-    $('gelIntro').addEventListener('input',function(){guruCfg.intro=this.value;writeDraft();});
-    $('gelEnabled').addEventListener('change',function(){guruCfg.enabled=this.value==='1';writeDraft();refreshChips();toast(guruCfg.enabled?'E-Learning akan AKTIF setelah disimpan ke server.':'E-Learning akan ditutup setelah disimpan.');});
+    $('gelSchool').addEventListener('input',function(){guruCfg.school=this.value;guruDirty=true;writeDraft();});
+    $('gelSlug').addEventListener('input',function(){guruCfg.slug=slugify(this.value);guruDirty=true;writeDraft();});
+    $('gelIntro').addEventListener('input',function(){guruCfg.intro=this.value;guruDirty=true;writeDraft();});
+    $('gelEnabled').addEventListener('change',function(){guruCfg.enabled=this.value==='1';guruDirty=true;writeDraft();refreshChips();toast(guruCfg.enabled?'E-Learning akan AKTIF setelah disimpan ke server.':'E-Learning akan ditutup setelah disimpan.');});
     $('gelLogoFile').addEventListener('change',function(e){
       var f=e.target.files&&e.target.files[0];if(!f)return;
-      imageToLogo(f,function(dataUrl){guruCfg.logo=dataUrl;writeDraft();guruRender();toast('Logo sertifikat siap.','ok');});
+      imageToLogo(f,function(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;writeDraft();guruRender();toast('Logo sertifikat siap.','ok');});
     });
     $('gelLogoKop').onclick=function(){fetchKopLogo(function(dataUrl){
-      if(dataUrl){guruCfg.logo=dataUrl;writeDraft();guruRender();toast('Logo diambil dari Kop Surat aplikasi.','ok');}
+      if(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;writeDraft();guruRender();toast('Logo diambil dari Kop Surat aplikasi.','ok');}
       else toast('Kop surat aplikasi belum memiliki logo. Unggah manual atau isi Kop Surat di Pengaturan.','err');
     });};
-    if($('gelLogoDel'))$('gelLogoDel').onclick=function(){guruCfg.logo='';writeDraft();guruRender();};
+    if($('gelLogoDel'))$('gelLogoDel').onclick=function(){guruCfg.logo='';guruDirty=true;writeDraft();guruRender();};
     $('gelCopyLink').onclick=function(){copyText(shareUrl(),'Tautan siswa sudah disalin. Bagikan ke siswa lewat WhatsApp/grup kelas.');};
     $('gelWaLink').onclick=function(){
       var t='E-Learning '+((guruCfg.school||'Sekolah'))+' \u2014 belajar mandiri & kuis dengan sertifikat. Masuk dengan NISN + tanggal lahir: '+shareUrl();
@@ -579,8 +610,9 @@
     /* ---- modul ---- */
     $('gelAddMod').onclick=function(){
       guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:'',kelas:'',desc:'',content:'',link:'',passScore:70,questions:[{q:'',opts:['','','',''],a:0}]});
-      writeDraft();guruRender();
+      guruDirty=true;writeDraft();guruRender();
     };
+    if($('gelModAi'))$('gelModAi').onclick=aiNewModule;
     bindModEvents();
     /* ---- siswa & hasil ---- */
     $('gelSyncStu').onclick=syncStudents;
@@ -588,7 +620,7 @@
     $('gelSave').onclick=saveLms;
     refreshChips();
     updateStuCount();
-    loadConfig();
+    if(!cfgLoaded){cfgLoaded=true;loadConfig({rerender:true});}
   }
   function refreshChips(){
     var chip=$('gelChip');if(!chip)return;
@@ -617,20 +649,21 @@
       +'<label class="gel-field"><span>Nilai minimal lulus</span><input data-gel-pass="'+i+'" inputmode="numeric" value="'+esc(String(m.passScore!=null?m.passScore:(m.pass!=null?m.pass:70)))+'"/></label>'
       +'</div>'
       +'<div style="margin-top:6px"><div class="gel-lbl">Kuis pilihan ganda</div>'+qs+'</div>'
-      +'<div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn sm pri" data-gel-qadd="'+i+'">+ Tambah Soal</button></div></div>';
+      +'<div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn sm pri" data-gel-qadd="'+i+'">+ Tambah Soal (manual)</button><button type="button" class="gel-btn sm ai" data-gel-qai="'+i+'">&#10024; Buat Soal Otomatis (AI)</button><span class="gel-note" style="margin:0">Soal AI bisa diubah manual; titik jawaban benar bisa digeser.</span></div></div>';
   }
   function bindModEvents(){
     var c=$('gelGuru');if(!c)return;
     var sel='[data-gel-title],[data-gel-kelas],[data-gel-desc],[data-gel-content],[data-gel-link],[data-gel-pass],[data-gel-q],[data-gel-opt]';
-    c.querySelectorAll(sel).forEach(function(el){el.addEventListener('input',collectMods);});
-    c.querySelectorAll('[data-gel-ans]').forEach(function(el){el.addEventListener('change',collectMods);});
-    c.querySelectorAll('[data-gel-qadd],[data-gel-qdel],[data-gel-oadd],[data-gel-del]').forEach(function(el){
+    c.querySelectorAll(sel).forEach(function(el){el.addEventListener('input',function(){guruDirty=true;collectMods();});});
+    c.querySelectorAll('[data-gel-ans]').forEach(function(el){el.addEventListener('change',function(){guruDirty=true;collectMods();});});
+    c.querySelectorAll('[data-gel-qadd],[data-gel-qdel],[data-gel-oadd],[data-gel-del],[data-gel-qai]').forEach(function(el){
       el.addEventListener('click',function(){
         if(el.hasAttribute('data-gel-del')){var ix=Number(el.getAttribute('data-gel-del'));if(window.confirm('Hapus modul ini beserta seluruh kuisnya?')){guruCfg.modules.splice(ix,1);}}
         else if(el.hasAttribute('data-gel-qadd')){var mi=Number(el.getAttribute('data-gel-qadd'));guruCfg.modules[mi].questions.push({q:'',opts:['','','',''],a:0});}
         else if(el.hasAttribute('data-gel-qdel')){var p=el.getAttribute('data-gel-qdel').split('_');guruCfg.modules[Number(p[0])].questions.splice(Number(p[1]),1);}
         else if(el.hasAttribute('data-gel-oadd')){var p2=el.getAttribute('data-gel-oadd').split('_');var q=guruCfg.modules[Number(p2[0])].questions[Number(p2[1])];if(!Array.isArray(q.opts))q.opts=['','','',''];if(q.opts.length<6)q.opts.push('');}
-        writeDraft();guruRender();
+        else if(el.hasAttribute('data-gel-qai')){aiQuestionsForModule(Number(el.getAttribute('data-gel-qai')),el);return;}
+        guruDirty=true;writeDraft();guruRender();
       });
     });
   }
@@ -685,6 +718,7 @@
     var el=$('gelStuCount');if(el)el.textContent=stuList.length?stuList.length+' siswa siap masuk E-Learning (dari sinkron terakhir).':'Belum ada data siswa tersinkron.';
   }
   function syncStudents(){
+    guruDirty=true;
     toast('Mengambil data siswa dari aplikasi...');
     appStudents().then(function(rows){
       stuList=rows;updateStuCount();
@@ -749,6 +783,102 @@
     img.onerror=function(){cb(null);};
     img.src=src;
   }
+  /* ===== PUTER AI — pembuat soal/kuis otomatis (opsional; soal manual tetap ada) ===== */
+  var AI_N=5; /* jumlah soal per generasi (klik lagi untuk menambah 5 lagi) */
+  function ensurePuter(cb){
+    if(window.puter&&window.puter.ai&&window.puter.ai.chat)return cb(null,window.puter);
+    var s=document.createElement('script');
+    s.src='https://js.puter.com/v2/';
+    s.onload=function(){
+      if(window.puter&&window.puter.ai&&window.puter.ai.chat)cb(null,window.puter);
+      else cb(new Error('Puter AI tidak tersedia di perangkat ini.'));
+    };
+    s.onerror=function(){cb(new Error('Gagal memuat Puter AI. Periksa koneksi internet lalu coba lagi.'));};
+    document.head.appendChild(s);
+  }
+  function puterChat(prompt){
+    return new Promise(function(resolve,reject){
+      ensurePuter(function(err){
+        if(err)return reject(err);
+        try{
+          Promise.resolve(window.puter.ai.chat(prompt)).then(function(r){
+            var txt='';
+            if(typeof r==='string')txt=r;
+            else if(r&&r.message&&typeof r.message.content==='string')txt=r.message.content;
+            else if(r&&r.message&&Array.isArray(r.message.content))txt=r.message.content.map(function(c){return (typeof c==='string')?c:((c&&c.text)||'');}).join('');
+            else if(r&&typeof r.text==='string')txt=r.text;
+            else if(r&&r.text&&Array.isArray(r.text))txt=r.text.map(function(c){return (typeof c==='string')?c:((c&&c.text)||'');}).join('');
+            else txt=String(r||'');
+            if(trim(txt))resolve(txt);else reject(new Error('AI mengembalikan jawaban kosong. Coba lagi.'));
+          }).catch(function(e){reject(new Error('AI gagal merespons: '+String((e&&(e.message||e.error&&e.error.message))||e).slice(0,140)));});
+        }catch(e){reject(new Error('Puter AI tidak dapat dipanggil: '+String(e.message||e).slice(0,140)));}
+      });
+    });
+  }
+  function extractJson(t,openCh,closeCh){
+    var s=String(t||'').replace(/```[a-zA-Z]*```/g,'').replace(/```/g,'');
+    var a=s.indexOf(openCh),b=s.lastIndexOf(closeCh);
+    if(a<0||b<=a)throw new Error('AI tidak mengembalikan data terstruktur. Klik lagi untuk mencoba, atau tulis soal manual.');
+    return JSON.parse(s.slice(a,b+1));
+  }
+  function aiCleanQuestions(arr){
+    if(!Array.isArray(arr)||!arr.length)throw new Error('Daftar soal dari AI kosong. Coba lagi atau tulis manual.');
+    return arr.map(function(it,i){
+      var raw=it||{};
+      var q=trim(raw.q!=null?raw.q:(raw.question!=null?raw.question:(raw.pertanyaan||'')));
+      var opts=Array.isArray(raw.opts)?raw.opts:(Array.isArray(raw.options)?raw.options:(Array.isArray(raw.pilihan)?raw.pilihan:[]));
+      opts=opts.map(function(o){return trim(typeof o==='string'?o:((o&&o.text)||''));}).filter(function(o){return o;}).slice(0,6);
+      var aN=raw.a!=null?Number(raw.a):(raw.answer!=null?Number(raw.answer):(raw.jawaban!=null?Number(raw.jawaban):NaN));
+      if(!isFinite(aN))aN=0;
+      aN=Math.max(0,Math.min(Math.max(opts.length-1,0),Math.floor(aN)));
+      if(!q||opts.length<2)throw new Error('Soal ke-'+(i+1)+' dari AI tidak lengkap. Klik lagi untuk mencoba, atau tulis manual.');
+      return {q:q,opts:opts,a:aN};
+    });
+  }
+  function aiQuestionsForModule(mi,btn){
+    collectMods();
+    var m=guruCfg.modules[mi];if(!m)return;
+    guruDirty=true;
+    var src=trim(m.content)||trim(m.desc)||trim(m.title);
+    if(!src){toast('Isi materi/judul modul dulu, lalu klik Buat Soal Otomatis (AI).','err');return;}
+    var old=btn?btn.textContent:'';
+    if(btn){btn.disabled=true;btn.textContent='Membuat soal AI...';}
+    var prompt='Kamu guru profesional. Buat '+AI_N+' soal kuis pilihan ganda BERBAHASA INDONESIA untuk pelajar dari MATERI berikut.\n'
+      +'Aturan: tiap soal punya 4 opsi berbeda (A-D), TEPAT SATU jawaban benar, distraktor masuk akal, tingkat kesulitan sedang, sesuai materi.\n'
+      +'Balas HANYA array JSON valid TANPA teks lain, format persis:\n[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]\n"a" = indeks opsi jawaban benar (0-3).\n\nMATERI:\n'+src.slice(0,6000);
+    puterChat(prompt).then(function(txt){
+      var qs=aiCleanQuestions(extractJson(txt,'[',']'));
+      m.questions=(Array.isArray(m.questions)?m.questions:[]).concat(qs);
+      writeDraft();guruRender();
+      toast(qs.length+' soal AI ditambahkan. Periksa dan ubah langsung bila perlu — penanda jawaban benar bisa digeser.','ok');
+    }).catch(function(e){
+      if(btn){btn.disabled=false;btn.textContent=old;}
+      toast(e.message,'err');
+    });
+  }
+  function aiNewModule(){
+    var inp=$('gelAiTopic');
+    var topic=trim(inp&&inp.value||'');
+    if(!topic){toast('Tulis topik modul di kotak biru dulu (contoh: Sistem Tata Surya), lalu klik tombol AI.','err');if(inp)inp.focus();return;}
+    guruDirty=true;
+    var btn=$('gelModAi'),old=btn?btn.textContent:'';
+    if(btn){btn.disabled=true;btn.textContent='Membuat modul AI...';}
+    var prompt='Kamu guru profesional Indonesia. Buat SATU modul belajar mandiri untuk pelajar dengan topik: "'+topic.slice(0,120)+'".\n'
+      +'Balas HANYA JSON valid TANPA teks lain, format persis:\n{"title":"judul singkat","desc":"deskripsi satu kalimat","content":"materi 3-5 paragraf pendek, pisahkan paragraf dengan \\n\\n","questions":[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]}\n'
+      +'Isi "questions" dengan '+AI_N+' soal pilihan ganda berbahasa Indonesia yang sesuai materi; "a" = indeks jawaban benar (0-3).';
+    puterChat(prompt).then(function(txt){
+      var obj=extractJson(txt,'{','}');
+      var qs=aiCleanQuestions(Array.isArray(obj.questions)?obj.questions:(Array.isArray(obj.soal)?obj.soal:[]));
+      guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:trim(obj.title)||topic,kelas:'',desc:trim(obj.desc||''),content:trim(obj.content||obj.materi||''),link:'',passScore:70,questions:qs});
+      if(inp)inp.value='';
+      writeDraft();guruRender();
+      toast('Modul "'+(trim(obj.title)||topic)+'" dibuat AI: materi + '+qs.length+' soal. Periksa lalu klik Simpan E-Learning ke Server.','ok');
+    }).catch(function(e){
+      if(btn){btn.disabled=false;btn.textContent=old;}
+      toast(e.message,'err');
+    });
+  }
+
   /* ---- simpan & muat ke server ---- */
   function saveLms(){
     collectMods();
@@ -763,24 +893,36 @@
       return apiPost('/save',{slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules,students:stuList},token);
     }).then(function(j){
       if(j.__status>=400)fail(j);
+      guruDirty=false;
       btn.disabled=false;btn.textContent='Simpan E-Learning ke Server';
       toast('E-Learning tersimpan: '+j.modules+' modul, '+j.students+' siswa. '+(guruCfg.enabled?'Siswa sudah bisa masuk lewat tautan.':'Status masih NONAKTIF.'),'ok');
       loadConfig();
     }).catch(function(e){
       btn.disabled=false;btn.textContent='Simpan E-Learning ke Server';
       toast(e.message,'err');
+      var msg=$('gelSaveMsg');if(msg){msg.textContent='Gagal: '+e.message;msg.className='gel-msg err';}
     });
   }
-  function loadConfig(){
+  function loadConfig(opts){
+    opts=opts||{};
     getValidToken().then(function(token){
       if(!token)return;
       return apiGet('/config',token).then(function(j){
         if(j.__status>=400)return;
-        guruCfg={enabled:!!j.enabled,school:j.school||guruCfg.school,slug:j.slug||guruCfg.slug,intro:j.intro||'',logo:(trim(j.logo)||guruCfg.logo||''),modules:Array.isArray(j.modules)?j.modules:[]};
-        stuList=Array.isArray(j.students)?j.students:stuList;
+        if(!guruDirty){
+          /* belum ada editan lokal -> terima data server apa adanya */
+          guruCfg={enabled:!!j.enabled,school:j.school||guruCfg.school,slug:j.slug||guruCfg.slug,intro:j.intro||'',logo:(trim(j.logo)||guruCfg.logo||''),modules:Array.isArray(j.modules)?j.modules:[]};
+          stuList=Array.isArray(j.students)?j.students:stuList;
+        }else{
+          /* ada editan lokal yang belum tersimpan -> JANGAN ditimpa server;
+             ambil siswa server hanya bila lokal masih kosong */
+          if(!stuList.length&&Array.isArray(j.students))stuList=j.students;
+          if((!guruCfg.modules||!guruCfg.modules.length)&&Array.isArray(j.modules)&&j.modules.length)guruCfg.modules=j.modules;
+        }
         if(guruCfg.slug){var s=shareUrl();var el=$('gelShareLink');if(el)el.textContent=s;}
         updateStuCount();
         renderResults(j.certs||[],j.attempts||[]);
+        if(opts.rerender&&!guruDirty)guruRender();
       }).catch(function(){});
     });
   }
