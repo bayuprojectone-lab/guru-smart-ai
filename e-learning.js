@@ -23,7 +23,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261228logofix7';
+  var VER='gs20261228logofix8';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -989,9 +989,13 @@
      menampilkan apakah logo sudah benar-benar tersimpan di server. */
   function logoStateRender(){
     var el=$('gelLogoState');if(!el)return;
-    if(!guruCfg.logo){el.innerHTML='Belum ada logo sekolah &#8212; sertifikat otomatis memakai logo GURU SMART AI.';el.style.color='#5a6f8b';return;}
-    if(guruLogoSaved){el.innerHTML='&#9989; Logo tersimpan di server &amp; tampil di sertifikat siswa.';el.style.color='#0c7a4d';}
-    else{el.innerHTML='&#9888;&#65039; Logo belum tersimpan di server. Penyimpanan otomatis sedang berjalan; bila gagal, klik <b>Simpan E-Learning ke Server</b>.';el.style.color='#9a6b00';}
+    /* penanda versi: guru bisa memastikan berkas modul baru sudah tayang di hosting
+       (kalau tulisan ini tidak muncul / versi lama, berarti index.html+e-learning.js
+       belum diganti atau browser masih memakai cache) */
+    var ver='<span style="display:inline-block;background:#eef3fb;border:1px solid #b9c8de;border-radius:20px;padding:2px 10px;margin:0 8px 6px 0;font-weight:bold;color:#1e3a66">Modul sertifikat: '+VER.replace(/^gs[0-9]+/,'')+'</span>';
+    if(!guruCfg.logo){el.innerHTML=ver+'Belum ada logo sekolah &#8212; sertifikat otomatis memakai logo GURU SMART AI.';el.style.color='#5a6f8b';return;}
+    if(guruLogoSaved){el.innerHTML=ver+'&#9989; Logo tersimpan di server &amp; tampil di sertifikat siswa.';el.style.color='#0c7a4d';}
+    else{el.innerHTML=ver+'&#9888;&#65039; Logo belum tersimpan di server. Penyimpanan otomatis sedang berjalan; bila gagal, klik <b>Simpan E-Learning ke Server</b>.';el.style.color='#9a6b00';}
   }
   /* Simpan HANYA logo sertifikat ke server (endpoint khusus /save-logo):
      modul & siswa tidak disentuh, jadi aman dipanggil segera setelah guru
