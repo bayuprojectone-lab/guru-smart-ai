@@ -91,6 +91,17 @@
     if(isNaN(d.getTime()))d=new Date();
     return HARI[d.getDay()]+', '+d.getDate()+' '+BULAN[d.getMonth()]+' '+d.getFullYear();
   }
+  /* Tanggal lahir selalu ditampilkan dalam format Indonesia (dd-mm-yyyy). */
+  function birthDateID(v){
+    if(v==null||v==='')return '-';
+    var raw=String(v).trim(),d=null;
+    var m=raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+    if(m)d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));
+    else {var q=raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/);if(q)d=new Date(Number(q[3]),Number(q[2])-1,Number(q[1]));}
+    if(!d||isNaN(d.getTime()))d=new Date(raw);
+    if(isNaN(d.getTime()))return raw;
+    return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
+  }
   function slugify(name){
     var s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
     while(s.length&&/-$/.test(s))s=s.slice(0,-1);
@@ -425,11 +436,31 @@
       +'<button type="button" class="gel-btn" id="gelCertPrint">Cetak</button>'
       +'</div></div></div>';
     $('gelBackBtn').onclick=function(){curCert=null;siswaRenderHome();};
+    /* Profil sekolah yang sama dengan Sertifikat Siswa/Kartu Pelajar:
+       nama kepala sekolah, NIK, TTD asli, dan stempel hasil unggahan aplikasi. */
+    function renderWithProfile(logoImage){
+      var p=window.__certProfile||{};
+      function loadAsset(url){
+        return new Promise(function(resolve){if(!url){resolve(null);return;}var im=new Image();im.crossOrigin='anonymous';im.onload=function(){resolve(im);};im.onerror=function(){resolve(null);};im.src=url;});
+      }
+      function draw(){
+        Promise.all([loadAsset(p.principal_sign||''),loadAsset(p.principal_stamp||'')]).then(function(imgs){
+          p.__principalSignImage=imgs[0];p.__principalStampImage=imgs[1];
+          window.__gelCertProfile=p;paintCert(logoImage,p);
+        });
+      }
+      if(window.DB&&typeof window.DB.get==='function'){
+        Promise.resolve(window.DB.get('school_profile')).then(function(rows){
+          if(Array.isArray(rows)&&rows[0])p=rows[0];
+          draw();
+        }).catch(draw);
+      }else draw();
+    }
     var logo=new Image();
-    logo.onload=function(){paintCert(logo);};
-    logo.onerror=function(){paintCert(null);};
+    logo.onload=function(){renderWithProfile(logo);};
+    logo.onerror=function(){renderWithProfile(null);};
     var logoSrc=(pubInfo&&pubInfo.logo)||'';
-    if(logoSrc)logo.src=logoSrc;else paintCert(null);
+    if(logoSrc)logo.src=logoSrc;else renderWithProfile(null);
   }
   function dateShort(v){
     var d=v?new Date(v):new Date();
@@ -829,15 +860,25 @@
     x.fillText('Nilai akhir: '+(cert.score!=null?cert.score:'-')+(cert.total?(' dari '+cert.total+' soal benar'):'')+' \u2014 dinyatakan LULUS',700,658);
     x.fillStyle='#6a7c95';x.font='italic 500 15px Georgia, "Times New Roman", serif';
     x.fillText('Demikian sertifikat ini diberikan untuk dapat dipergunakan sebagaimana mestinya.',700,692);
-    x.fillStyle='#22355a';x.font='600 18px Georgia, "Times New Roman", serif';
-    x.fillText('Mengetahui Kepala Sekolah:',700,722);
-    /* stempel + tanda tangan + garis */
-    certStamp(x,700,800,58,school);
-    certSign(x,700,834);
+    profile=profile||window.__gelCertProfile||window.__certProfile||{};
+    var principal=trim(profile.principal||profile.principal_name||profile.headmaster_name||'');
+    var principalNik=trim(profile.principal_nik||profile.principal_nip||profile.nik_kepala_sekolah||'');
+    x.fillStyle='#22355a';x.font='700 18px Georgia, "Times New Roman", serif';
+    x.fillText('Mengetahui Kepala Sekolah:',700,716);
+    /* TTD dan stempel memakai berkas asli yang telah diunggah pada Profil Sekolah. */
+    function drawProfileAsset(im,cx,cy,maxW,maxH){
+      if(!im||!im.width||!im.height)return;
+      try{var sc=Math.min(maxW/im.width,maxH/im.height);x.drawImage(im,cx-im.width*sc/2,cy-im.height*sc/2,im.width*sc,im.height*sc);}catch(e){}
+    }
+    /* Gambar tanda tangan/stempel asli dilukis sebelum PNG dibuat. */
+    drawProfileAsset(profile.__principalStampImage,700,786,132,92);
+    drawProfileAsset(profile.__principalSignImage,700,817,190,62);
     x.strokeStyle='#33475e';x.lineWidth=2;
-    x.beginPath();x.moveTo(560,846);x.lineTo(840,846);x.stroke();
-    x.fillStyle='#6a7c95';x.font='500 16px Georgia, "Times New Roman", serif';
-    x.fillText('Kepala Sekolah',700,872);
+    x.beginPath();x.moveTo(540,850);x.lineTo(860,850);x.stroke();
+    x.fillStyle='#152a52';x.font='900 21px Georgia, "Times New Roman", serif';
+    certFit(x,principal||'Nama Kepala Sekolah',875,21,'900','','#152a52',560);
+    x.fillStyle='#22355a';x.font='700 15px Georgia, "Times New Roman", serif';
+    x.fillText('NIK: '+(principalNik||'-'),700,900);
     /* ---- QR verifikasi kiri bawah: saat discan, data sertifikat tampil ---- */
     try{
       var qr=certQR('https://guru-smart-ai.web.id/api/lms/cert?code='+(cert.code||''));
@@ -1057,7 +1098,7 @@
         var cmap={};classes.forEach(function(cl){cmap[String(cl.id)]=cl.name||cl.class_name||cl.nama_kelas||'';});
         return students.filter(function(x){return x&&trim(x.name||x.nama);}).map(function(x){
           function sv(v){return trim(v);}
-          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:sv(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob)};
+          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:birthDateID(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob)};
         });
       });
     });
