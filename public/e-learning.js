@@ -828,7 +828,7 @@
     x.fillText('Diberikan Kepada :',700,420);
     /* nama siswa (huruf tulis besar) */
     certFitFont(x,siswaSesi?siswaSesi.name:'Siswa',476,64,1160,
-      '800 {S}px Georgia,"Times New Roman",serif','#152a52');
+      '800 {S}px Arial, sans-serif','#10284a');
     x.fillStyle='#6a7c95';x.font='italic 500 17px Georgia, "Times New Roman", serif';
     x.fillText('Sebagai :',700,530);
     certFit(x,cert.moduleTitle||'Modul E-Learning',566,30,'800','','#14335e',980);
@@ -847,9 +847,9 @@
     drawFit(stampImg,650,784,110,100);
     x.strokeStyle='#33475e';x.lineWidth=1.5;
     x.beginPath();x.moveTo(510,837);x.lineTo(890,837);x.stroke();
-    certFit(x,cp.name||'Kepala Sekolah',859,24,'800','','#14233e',620);
+    x.font='bold 26px Arial, sans-serif';var pn=String(cp.name||'Kepala Sekolah');var pw=x.measureText(pn).width;if(pw>700)x.font='bold '+Math.max(14,Math.floor(26*700/pw))+'px Arial, sans-serif';x.fillStyle='#10284a';x.fillText(pn,700,859);
     x.fillStyle='#22355a';x.font='700 18px Arial, sans-serif';
-    if(cp.nik)x.fillText('NIK: '+cp.nik,700,888);
+    if(cp.nik)x.fillText('NIK: '+cp.nik,700,892);
     /* ---- QR verifikasi kiri bawah: saat discan, data sertifikat tampil ---- */
     try{
       var qr=certQR('https://guru-smart-ai.web.id/api/lms/cert?code='+(cert.code||''));
@@ -1255,7 +1255,7 @@
         if(!window.DB||!DB.get)throw new Error('Profil sekolah belum tersedia. Buka profil sekolah lalu coba lagi.');
         return DB.get('school_profile');
       }).then(function(rows){
-        var p=(rows&&rows[0])||{};
+        var p=(rows&&rows[0])||{}; if(!p.principal && window.__certProfile) p=window.__certProfile;
         return apiPost('/save',{certProfile:{name:p.principal||'',nik:p.principal_nip||'',sign:p.principal_sign||'',stamp:p.principal_stamp||''},slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules,students:stuList},token);});
     }).then(function(j){
       if(j.__status>=400)fail(j);
