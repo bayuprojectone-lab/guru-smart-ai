@@ -586,7 +586,7 @@
       if(manual)body.dob=dob;else body.auto='1';
       apiPost('/login',body).then(function(j){
         if(j.__status>=400)fail(j);
-        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',photo:(j.student&&j.student.photo)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
+        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&(j.student.name||j.student.nama))||'Siswa',className:(j.student&&(j.student.className||j.student.class_name||j.student.kelas))||'',photo:fixStorageUrl(j.student&&(j.student.photo||j.student.photo_url||j.student.foto_siswa||j.student.foto||j.student.avatar_url||j.student.image_url||j.student.student_photo||j.student.photo_path))||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
         siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
@@ -1174,9 +1174,12 @@
         if(siswaSesi.auto)loginBody.auto='1';else if(siswaSesi.dob)loginBody.dob=siswaSesi.dob;
         refresh=apiPost('/login',loginBody).then(function(j){
           if(j&&j.__status<400&&j.student){
-            siswaSesi.name=j.student.name||siswaSesi.name;
-            siswaSesi.className=j.student.className||siswaSesi.className;
-            siswaSesi.photo=j.student.photo||siswaSesi.photo||'';
+            siswaSesi.name=j.student.name||j.student.nama||siswaSesi.name;
+            siswaSesi.className=j.student.className||j.student.class_name||j.student.kelas||siswaSesi.className;
+            /* Terima semua nama kolom foto yang umum dipakai tabel Data Siswa.
+               Jangan timpa foto sesi lama dengan nilai kosong dari respons API. */
+            var refreshedPhoto=j.student.photo||j.student.photo_url||j.student.foto_siswa||j.student.foto||j.student.avatar_url||j.student.image_url||j.student.student_photo||j.student.photo_path;
+            siswaSesi.photo=fixStorageUrl(refreshedPhoto)||siswaSesi.photo||'';
             try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
           }
         }).catch(function(){});
