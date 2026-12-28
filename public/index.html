@@ -396,7 +396,7 @@ button{font:inherit}
 <span class="gs-badge"><span class="gs-dot"></span>Platform digital untuk pendidik Indonesia</span>
 <h1>Satu Platform <span class="gs-grad-text">Mendukung GURU</span> Bekerja Lebih Cerdas 😊 ✨</h1>
 <p class="gs-lead">GURU SMART AI PRO membantu guru dan sekolah mengelola administrasi pendidikan, menyiapkan perangkat pembelajaran, mengolah data, serta menyimpan dokumen dalam satu ruang kerja digital.</p>
-<div class="gs-ctas"><button type="button" onclick="openPublicAuth('login')" class="gs-cta-main">Masuk ke Aplikasi →</button><button type="button" onclick="openPublicAuth('register')" class="gs-cta-alt">Buat Akun</button><button type="button" onclick="if(window.gsOpenELearning){window.gsOpenELearning('siswa');}else{alert('Modul E-Learning sedang dimuat, coba lagi sebentar.');}" class="gs-cta-alt">E-Learning Siswa (NISN)</button></div>
+<div class="gs-ctas"><button type="button" onclick="openPublicAuth('login')" class="gs-cta-main">Masuk ke Aplikasi →</button><button type="button" onclick="openPublicAuth('register')" class="gs-cta-alt">Buat Akun</button><button type="button" onclick="if(window.gsOpenELearning){window.gsOpenELearning('siswa');}else{alert('Modul E-Learning sedang dimuat, coba lagi sebentar.');}" class="gs-cta-alt">E-Learning Siswa (NISN + Tanggal Lahir)</button></div>
 <p class="gs-note">Akses fitur dan data aplikasi memerlukan akun yang terautentikasi.</p>
 <div class="gs-chips">
 <span class="gs-chip gs-chip-1">⚡ <b>Kilat</b>&nbsp;tampil seketika</span>
@@ -439,7 +439,7 @@ button{font:inherit}
 <div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password</label><div class="relative"><input class="w-full px-4 pr-12 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="loginPassword" required="" type="password"/><button aria-label="Tampilkan password" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-r-lg" onclick="var p=document.getElementById('loginPassword');var show=p.type==='password';p.type=show?'text':'password';this.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');" type="button"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
 <button class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg" type="submit">Masuk</button>
 <p class="text-center text-sm text-slate-500 mt-4">Belum punya akun? <button class="text-blue-600 font-semibold hover:underline" onclick="toggleAuth('register')" type="button">Daftar di sini</button></p>
-<button class="w-full mt-3 bg-white border border-blue-200 text-blue-700 font-semibold py-2.5 rounded-lg transition-colors hover:bg-blue-50 flex items-center justify-center gap-2" onclick="if(window.gsOpenELearning){window.gsOpenELearning('siswa');}else{alert('Modul E-Learning sedang dimuat, coba lagi sebentar.');}" type="button">&#127891; E-Learning Siswa &#8212; Masuk dengan NISN</button>
+<button class="w-full mt-3 bg-white border border-blue-200 text-blue-700 font-semibold py-2.5 rounded-lg transition-colors hover:bg-blue-50 flex items-center justify-center gap-2" onclick="if(window.gsOpenELearning){window.gsOpenELearning('siswa');}else{alert('Modul E-Learning sedang dimuat, coba lagi sebentar.');}" type="button">&#127891; E-Learning Siswa &#8212; Masuk dengan NISN &amp; Tanggal Lahir</button>
 </form>
 <form class="space-y-4 hidden" id="registerForm">
 <div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lengkap</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="regName" required="" type="text"/></div>
@@ -607,14 +607,14 @@ button{font:inherit}
 
 
 <!-- KILAT v1: app.js DEFER — halaman depan tampil seketika tanpa menunggu 1,5MB script -->
-<script defer="" src="./app.js?v=gs20261228servicefix3"></script>
+<script defer="" src="./app.js?v=gs20261228apblems1"></script>
 <!-- Modul Google Drive (backup otomatis & manual per akun guru) — defer, setelah app.js -->
 <script defer="" src="./google-drive-client.js?v=guru-v42-drive-json-storage"></script>
 <!-- Modul Website Sekolah Otomatis (fitur tambahan terpisah) -->
 <script defer="" src="./school-site-template.js?v=gs20261228apblems1"></script>
 <script defer="" src="./website-sekolah.js?v=gs20261228apblems1"></script>
 <!-- Modul E-Learning / LMS (fitur aplikasi: panel guru + portal siswa NISN+tanggal lahir) -->
-<script defer="" src="./e-learning.js?v=gs20261228elui1"></script>
+<script defer="" src="./e-learning.js?v=gs20261228logofix8"></script>
 <!-- Modul Pemberitahuan & Pengumuman (terpisah agar fitur lama tidak diubah) -->
 <script defer="" src="./announcements.js?v=gs20261115game1"></script></body>
 </html>
