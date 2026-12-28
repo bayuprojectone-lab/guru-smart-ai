@@ -1,11 +1,13 @@
 /* GURU SMART AI — E-Learning / LMS (modul APLIKASI terpisah, bukan bagian website sekolah)
    Guru mengelola modul materi + kuis pilihan ganda langsung di aplikasi (menu E-Learning).
-   Siswa belajar mandiri dari rumah lewat portal E-Learning di aplikasi: login NISN +
-   tanggal lahir, baca materi, kerjakan kuis, dan bila lulus sertifikat terbit otomatis
-   (unduh PNG / cetak) dengan nomor yang dapat diverifikasi di /api/lms/cert?code=...
+   Siswa belajar mandiri lewat portal E-Learning: cukup memasukkan NISN, tanggal lahir
+   dibaca otomatis dari data sekolah (server), baca materi, kerjakan kuis, dan bila lulus
+   sertifikat terbit otomatis (unduh PNG / cetak) dengan nomor yang dapat diverifikasi di
+   /api/lms/cert?code=...
    Data tersimpan di Worker (D1) milik akun sekolah; kunci jawaban tidak pernah dikirim
    ke perangkat siswa — penilaian dilakukan server (/api/lms/grade).
-   Guru dapat membuat soal/kuis OTOMATIS dengan AI (Puter AI) atau menulis soal manual. */
+   Guru dapat membuat modul, kuis, dan soal secara MANUAL atau OTOMATIS dengan AI (Puter AI).
+   Mode masuk siswa (NISN otomatis / NISN + tanggal lahir) diatur guru di tab Pengaturan. */
 (function(){
   'use strict';
   if (window.__GS_ELEARNING__) return;
@@ -23,7 +25,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261228logofix8';
+  var VER='gs20261228elui1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -177,7 +179,191 @@
     +'.gel-link:hover{text-decoration:underline}'
     +'.gel-btn.ai{background:linear-gradient(115deg,#6d28d9,#a855f7);color:#fff;border-color:#a855f7}'
     +'.gel-btn.ai:disabled{opacity:.65;cursor:progress}'
-    +'@media(max-width:640px){.gel-grid{grid-template-columns:1fr}.gel-stat{grid-template-columns:repeat(2,minmax(0,1fr))}.gel-wrap{padding:12px 10px 50px}.gel-title{font-size:17px}}';
+    +'@keyframes gelFade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
+    +'@keyframes gelSpin{to{transform:rotate(360deg)}}'
+    +':root{--gel-ink:#102a4c;--gel-navy:#0b2a5b;--gel-blue:#2563eb;--gel-gold:#f59e0b;--gel-line:#dbe6f4;--gel-muted:#63779a;--gel-green:#0f9f6e;--gel-red:#dc2626}'
+    +'.gel-ov{background:radial-gradient(circle at 12% 4%,rgba(191,219,254,.55) 0,transparent 34%),radial-gradient(circle at 88% 2%,rgba(254,243,199,.55) 0,transparent 26%),linear-gradient(160deg,#f8fbff,#eef5ff 52%,#fbfdff)}'
+    +'.gel-ov:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(37,99,235,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(37,99,235,.045) 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(180deg,#000,transparent 75%)}'
+    +'.gel-shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:16px 18px 90px}'
+    +'.gel-appbar{position:sticky;top:10px;z-index:30;display:flex;align-items:center;gap:14px;padding:11px 14px;background:rgba(255,255,255,.86);backdrop-filter:blur(18px) saturate(1.4);border:1px solid #e2ebf7;border-radius:18px;box-shadow:0 14px 34px -22px rgba(11,42,91,.45);margin-bottom:18px}'
+    +'.gel-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}'
+    +'.gel-brand img{width:44px;height:44px;border-radius:13px;object-fit:contain;background:#fff;padding:4px;border:1px solid #e2ebf7;box-shadow:0 8px 18px -10px rgba(11,42,91,.35)}'
+    +'.gel-brand-txt{min-width:0}'
+    +'.gel-brand-name{display:block;font-size:14.5px;font-weight:900;color:var(--gel-navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}'
+    +'.gel-brand-sub{display:block;font-size:10.5px;color:var(--gel-muted);font-weight:700;margin-top:1px}'
+    +'.gel-user{display:flex;align-items:center;gap:9px}'
+    +'.gel-avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#dbeafe,#bfdbfe);color:#1d4ed8;font-weight:900;font-size:14px;border:2px solid #fff;box-shadow:0 6px 14px -8px rgba(29,78,216,.55);flex:0 0 auto}'
+    +'.gel-avatar.sm{width:34px;height:34px;font-size:12px}'
+    +'.gel-user-txt b{display:block;font-size:12.5px;color:var(--gel-ink);line-height:1.2}'
+    +'.gel-user-txt span{display:block;font-size:10.5px;color:var(--gel-muted);font-weight:700}'
+    +'.gel-logout{border:1px solid #dbe6f4;background:#fff;color:#9a3b3e;border-radius:11px;padding:8px 12px;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap}'
+    +'.gel-logout:hover{background:#fdf1f1;border-color:#efc1c3}'
+    +'.gel-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 28px;background:linear-gradient(120deg,#0b2a5b,#1d4ed8 62%,#2563eb);color:#fff;box-shadow:0 26px 54px -30px rgba(13,50,120,.7);margin-bottom:22px}'
+    +'.gel-hero:before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.12);top:-120px;right:-40px}'
+    +'.gel-hero:after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.08);bottom:-90px;left:32%}'
+    +'.gel-hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.6fr);gap:20px;align-items:center}'
+    +'.gel-eyebrow{font-size:9.5px;letter-spacing:2.2px;font-weight:900;text-transform:uppercase;color:#93c5fd}'
+    +'.gel-hero h1{margin:7px 0 6px;font-size:27px;line-height:1.16;letter-spacing:-.5px;font-weight:900}'
+    +'.gel-hero p{margin:0;font-size:12.5px;line-height:1.6;color:#dbeafe;max-width:540px}'
+    +'.gel-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px;max-width:520px}'
+    +'.gel-stat-mini{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:13px;padding:9px 11px;backdrop-filter:blur(8px)}'
+    +'.gel-stat-mini b{display:block;font-size:18px;line-height:1;font-weight:900;color:#fff}'
+    +'.gel-stat-mini span{display:block;margin-top:4px;font-size:9.5px;font-weight:800;color:#bfdbfe;text-transform:uppercase;letter-spacing:.4px}'
+    +'.gel-ring{--p:0;width:112px;height:112px;border-radius:50%;background:conic-gradient(#fbbf24 calc(var(--p)*1%),rgba(255,255,255,.18) 0);display:grid;place-items:center;justify-self:center;box-shadow:0 0 0 10px rgba(255,255,255,.08)}'
+    +'.gel-ring-in{width:80px;height:80px;border-radius:50%;background:#123a7d;display:grid;place-items:center;text-align:center}'
+    +'.gel-ring-in b{display:block;font-size:23px;line-height:1;font-weight:900;color:#fff}'
+    +'.gel-ring-in span{display:block;font-size:8.5px;font-weight:800;color:#bfdbfe;letter-spacing:.6px;margin-top:3px}'
+    +'.gel-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:4px 0 12px}'
+    +'.gel-section-head h2{margin:0;font-size:19px;font-weight:900;color:var(--gel-navy);letter-spacing:-.3px}'
+    +'.gel-section-head p{margin:3px 0 0;font-size:11.5px;color:var(--gel-muted);font-weight:600}'
+    +'.gel-filters{display:flex;gap:5px;flex-wrap:wrap}'
+    +'.gel-filter{border:1px solid #d7e3f3;background:#fff;color:#52698f;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer}'
+    +'.gel-filter:hover{border-color:#93c5fd;background:#f4f9ff;color:#1d4ed8}'
+    +'.gel-filter.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff;box-shadow:0 7px 14px -8px rgba(29,78,216,.6)}'
+    +'.gel-modgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}'
+    +'.gel-mcard{background:#fff;border:1px solid #e0eaf7;border-radius:20px;overflow:hidden;box-shadow:0 16px 34px -26px rgba(11,42,91,.5);transition:transform .2s,box-shadow .2s,border-color .2s;display:flex;flex-direction:column}'
+    +'.gel-mcard:hover{transform:translateY(-3px);box-shadow:0 24px 44px -24px rgba(11,42,91,.55);border-color:#bfd7f5}'
+    +'.gel-mcard-top{position:relative;height:74px;background:linear-gradient(120deg,#0b2a5b,#1d4ed8 62%,#3b82f6);overflow:hidden}'
+    +'.gel-mcard-top:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 18px,rgba(255,255,255,.08) 19px 20px,transparent 21px 38px)}'
+    +'.gel-mcard-top:after{content:"";position:absolute;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12);right:-30px;bottom:-50px}'
+    +'.gel-mnum{position:absolute;left:16px;bottom:9px;font-size:26px;font-weight:900;color:rgba(255,255,255,.92);letter-spacing:-1px;line-height:1}'
+    +'.gel-mnum small{font-size:10px;font-weight:800;letter-spacing:1.5px;color:#bfdbfe;vertical-align:middle;margin-right:4px}'
+    +'.gel-mcard-top .gel-badge{position:absolute;right:12px;top:12px;z-index:1;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3);color:#fff;backdrop-filter:blur(6px)}'
+    +'.gel-mcard-top .gel-badge.done{background:rgba(15,159,110,.35);border-color:rgba(255,255,255,.45);color:#fff}'
+    +'.gel-mbody{display:flex;flex-direction:column;flex:1;padding:14px 16px 15px}'
+    +'.gel-mbody h3{margin:0 0 5px;font-size:16px;line-height:1.3;font-weight:900;color:var(--gel-navy);letter-spacing:-.2px}'
+    +'.gel-mmeta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:10.5px;font-weight:800;color:#5d7397}'
+    +'.gel-mmeta span{white-space:nowrap}'
+    +'.gel-mdesc{margin:8px 0 10px;font-size:12px;line-height:1.55;color:#647795;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px}'
+    +'.gel-mbar{height:6px;border-radius:999px;background:#e8eff9;overflow:hidden;margin:2px 0 10px}'
+    +'.gel-mbar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#60a5fa)}'
+    +'.gel-mfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;flex-wrap:wrap}'
+    +'.gel-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;font-size:9.5px;font-weight:900;letter-spacing:.3px;border:1px solid #dbe6f4;background:#f4f8fd;color:#5d7397;white-space:nowrap}'
+    +'.gel-badge.done{background:#e7f8ef;border-color:#9fdcbd;color:#0c7a4d}'
+    +'.gel-badge.gold{background:#fff7e3;border-color:#ecd394;color:#8a6100}'
+    +'.gel-empty{background:#fff;border:1px dashed #c9d9ef;border-radius:20px;padding:38px 24px;text-align:center;color:#647795}'
+    +'.gel-empty b{display:block;color:var(--gel-navy);font-size:15px;margin-bottom:5px}'
+    +'.gel-empty p{margin:0;font-size:12px;line-height:1.6}'
+    +'.gel-auth-card{max-width:980px;margin:4vh auto 0;display:grid;grid-template-columns:1.02fr .98fr;min-height:570px;background:#fff;border:1px solid #e0eaf7;border-radius:28px;overflow:hidden;box-shadow:0 30px 70px -34px rgba(11,42,91,.55)}'
+    +'.gel-auth-brand{position:relative;overflow:hidden;padding:36px 34px;background:linear-gradient(150deg,#0b2a5b,#1d4ed8 62%,#2563eb);color:#fff;display:flex;flex-direction:column;justify-content:space-between}'
+    +'.gel-auth-brand:before{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(255,255,255,.1);top:-120px;right:-90px}'
+    +'.gel-auth-brand:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 22px,rgba(255,255,255,.05) 23px 24px,transparent 25px 48px);mask-image:linear-gradient(180deg,#000,transparent 80%)}'
+    +'.gel-auth-brand>*{position:relative;z-index:1}'
+    +'.gel-auth-logo{width:58px;height:58px;border-radius:16px;background:#fff;padding:6px;display:grid;place-items:center;box-shadow:0 12px 26px -12px rgba(0,0,0,.45)}'
+    +'.gel-auth-logo img{width:100%;height:100%;object-fit:contain}'
+    +'.gel-auth-brand h1{margin:18px 0 8px;font-size:29px;line-height:1.15;letter-spacing:-.6px;font-weight:900}'
+    +'.gel-auth-brand p{margin:0;font-size:12.5px;line-height:1.65;color:#dbeafe}'
+    +'.gel-auth-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:26px}'
+    +'.gel-auth-steps div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:9px 8px;text-align:center}'
+    +'.gel-auth-steps b{display:block;font-size:17px;font-weight:900;color:#fbbf24;line-height:1}'
+    +'.gel-auth-steps span{display:block;margin-top:4px;font-size:9px;font-weight:800;color:#dbeafe;line-height:1.3}'
+    +'.gel-auth-feats{display:grid;gap:9px;margin-top:26px}'
+    +'.gel-filebtn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #c3d4ec;background:#fff;color:#1c4a86;border-radius:11px;padding:9px 14px;font-weight:800;font-size:12px;cursor:pointer;overflow:hidden;position:relative}'
+    +'.gel-filebtn:hover{background:#f2f7ff;border-color:#93c5fd}'
+    +'.gel-filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}'
+    +'.gel-auth-feats div{display:flex;gap:10px;align-items:center;font-size:12px;font-weight:700;color:#eaf2ff}'
+    +'.gel-auth-feats b{width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;font-size:10px;color:#fbbf24;flex:0 0 auto}'
+    +'.gel-auth-form{padding:34px;display:flex;flex-direction:column;justify-content:center}'
+    +'.gel-auth-head h2{margin:6px 0 4px;font-size:22px;letter-spacing:-.3px;color:var(--gel-navy);font-weight:900}'
+    +'.gel-auth-head p{margin:0 0 14px;font-size:12px;line-height:1.6;color:var(--gel-muted)}'
+    +'.gel-input-wrap{position:relative}'
+    +'.gel-input-wrap input{padding-left:40px;height:46px}'
+    +'.gel-input-ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:#7b90ad;pointer-events:none;display:grid;place-items:center;font-weight:900;font-size:13px}'
+    +'.gel-auth-form .gel-field>span{font-size:11px;letter-spacing:.2px}'
+    +'.gel-auth-form .gel-field input{font-size:14px}'
+    +'.gel-lookup-box{min-height:2px;margin:8px 0 2px}'
+    +'.gel-lookup-card{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid #b7e4cd;border-radius:13px;background:#f2fcf6;animation:gelFade .25s ease-out}'
+    +'.gel-lookup-card.load{border-color:#cfe0f5;background:#f5f9ff}'
+    +'.gel-lookup-card.err{border-color:#efc1c3;background:#fdf3f3}'
+    +'.gel-lookup-meta{min-width:0;flex:1}'
+    +'.gel-lookup-meta b{display:block;font-size:13px;color:var(--gel-navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    +'.gel-lookup-meta>span{display:block;font-size:10.5px;color:var(--gel-muted);font-weight:700}'
+    +'.gel-autotag{display:flex;gap:5px;align-items:center;margin-top:4px;font-size:10px;font-weight:800;color:#0c7a4d}'
+    +'.gel-autotag .gel-check{width:15px;height:15px;border-radius:50%;background:#0f9f6e;color:#fff;display:grid;place-items:center;font-size:9px;flex:0 0 auto}'
+    +'.gel-lookup-note{font-size:11px;color:#8a6100;font-weight:700}'
+    +'.gel-auth-form .gel-btn.pri{width:100%;justify-content:center;height:46px;margin-top:4px}'
+    +'.gel-linkbtn{border:0;background:none;color:#1d4ed8;font-size:11.5px;font-weight:800;text-decoration:none;cursor:pointer;padding:6px 0;text-align:center}'
+    +'.gel-linkbtn:hover{text-decoration:underline}'
+    +'.gel-auth-foot{font-size:10px;color:#93a6c0;text-align:center;line-height:1.5}'
+    +'.gel-modhero{position:relative;overflow:hidden;border-radius:22px;padding:24px 26px;background:linear-gradient(120deg,#eaf3ff,#f8fbff 60%,#eef7ff);border:1px solid #d9e6f7;box-shadow:0 20px 40px -32px rgba(11,42,91,.4);margin-bottom:16px}'
+    +'.gel-modhero .gel-eyebrow{color:#2563eb}'
+    +'.gel-modhero h1{margin:7px 0 6px;font-size:25px;line-height:1.2;color:var(--gel-navy);font-weight:900;letter-spacing:-.4px}'
+    +'.gel-modhero p{margin:0;font-size:12.5px;line-height:1.6;color:#5d7397}'
+    +'.gel-modmeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}'
+    +'.gel-tabs-bar{display:flex;gap:4px;background:#eaf1fa;border:1px solid #dbe6f4;border-radius:13px;padding:4px;width:fit-content;margin:0 0 14px}'
+    +'.gel-tabbtn{border:0;background:transparent;color:#52698f;border-radius:9px;padding:8px 15px;font-size:11.5px;font-weight:900;cursor:pointer}'
+    +'.gel-tabbtn:hover{color:#1d4ed8;background:#fff}'
+    +'.gel-tabbtn.on{background:#fff;color:#1d4ed8;box-shadow:0 4px 12px -6px rgba(11,42,91,.35)}'
+    +'.gel-materi-card{background:#fff;border:1px solid #e0eaf7;border-radius:20px;padding:22px 24px;box-shadow:0 18px 38px -30px rgba(11,42,91,.45)}'
+    +'.gel-materi-card .gel-h{font-size:16px;margin-bottom:10px}'
+    +'.gel-materi-text{font-size:13.5px;line-height:1.85;color:#263b5a}'
+    +'.gel-materi-text p{margin:0 0 11px}'
+    +'.gel-materi-text p:last-child{margin-bottom:0}'
+    +'.gel-materi-cta{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px solid #eef3fa}'
+    +'.gel-quiz-card{background:#fff;border:1px solid #e0eaf7;border-radius:20px;padding:22px 24px;box-shadow:0 18px 38px -30px rgba(11,42,91,.45)}'
+    +'.gel-quiz-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}'
+    +'.gel-quiz-count{font-size:12px;font-weight:800;color:#52698f;margin-top:2px}'
+    +'.gel-quiz-score-chip{font-size:10.5px;font-weight:900;padding:5px 10px;border-radius:999px;background:#eff6ff;color:#1d4ed8;white-space:nowrap}'
+    +'.gel-quiz-progress{height:7px;border-radius:999px;background:#e8eff9;overflow:hidden;margin:14px 0 18px}'
+    +'.gel-quiz-progress span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#60a5fa);transition:width .25s}'
+    +'.gel-question{margin:0 0 14px;font-size:17px;line-height:1.5;font-weight:900;color:#12315c;letter-spacing:-.2px}'
+    +'.gel-options{display:grid;gap:8px}'
+    +'.gel-optbtn{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:12px 14px;border:1.5px solid #dbe6f4;border-radius:13px;background:#fff;font:inherit;font-size:12.5px;color:#263b5a;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}'
+    +'.gel-optbtn:hover{border-color:#93c5fd;background:#f7fbff;transform:translateX(1px)}'
+    +'.gel-optbtn.on{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}'
+    +'.gel-letter{width:30px;height:30px;border-radius:9px;background:#f1f5fb;border:1px solid #dbe6f4;display:grid;place-items:center;font-weight:900;font-size:11px;color:#52698f;flex:0 0 auto}'
+    +'.gel-optbtn.on .gel-letter{background:#2563eb;border-color:#2563eb;color:#fff}'
+    +'.gel-optcheck{margin-left:auto;color:#2563eb;font-weight:900;font-size:12px}'
+    +'.gel-quiz-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:16px;flex-wrap:wrap}'
+    +'.gel-dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}'
+    +'.gel-dotbtn{width:9px;height:9px;border-radius:50%;border:1px solid #c9d7ec;background:#fff;cursor:pointer;padding:0}'
+    +'.gel-dotbtn.on{background:#2563eb;border-color:#2563eb;transform:scale(1.15)}'
+    +'.gel-dotbtn.done{background:#93c5fd;border-color:#93c5fd}'
+    +'.gel-result-card{max-width:640px;margin:0 auto;background:#fff;border:1px solid #e0eaf7;border-radius:24px;padding:30px 28px;text-align:center;box-shadow:0 24px 50px -34px rgba(11,42,91,.5)}'
+    +'.gel-score-ring{width:150px;height:150px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;position:relative}'
+    +'.gel-score-ring:before{content:"";position:absolute;inset:12px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px #eef3fa}'
+    +'.gel-score-in{position:relative;z-index:1}'
+    +'.gel-score-in b{display:block;font-size:42px;line-height:1;font-weight:900;color:var(--gel-navy)}'
+    +'.gel-score-in span{display:block;font-size:9.5px;font-weight:800;color:#63779a;letter-spacing:.5px;margin-top:4px}'
+    +'.gel-result-card h1{margin:6px 0 4px;font-size:24px;color:var(--gel-navy);font-weight:900;letter-spacing:-.4px}'
+    +'.gel-result-card .gel-note{font-size:12px}'
+    +'.gel-result-chips{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:12px 0 16px}'
+    +'.gel-result-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}'
+    +'.gel-guru{max-width:1080px;margin:0 auto;padding:6px 0 80px}'
+    +'.gel-ghead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px 20px;background:linear-gradient(120deg,#eaf3ff,#f8fbff);border:1px solid #d9e6f7;border-radius:20px;margin-bottom:14px}'
+    +'.gel-ghead h1{margin:0 0 4px;font-size:21px;color:var(--gel-navy);font-weight:900;letter-spacing:-.3px}'
+    +'.gel-ghead p{margin:0;font-size:11.5px;line-height:1.55;color:#63779a;max-width:640px}'
+    +'.gel-gtabs{display:flex;gap:4px;background:#eaf1fa;border:1px solid #dbe6f4;border-radius:13px;padding:4px;margin-bottom:14px;width:fit-content;max-width:100%;overflow:auto}'
+    +'.gel-pane{display:block}'
+    +'.gel-pane[hidden]{display:none}'
+    +'.gel-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px;background:#fff;border:1px solid #e0eaf7;border-radius:16px;margin-bottom:12px;box-shadow:0 12px 26px -24px rgba(11,42,91,.45)}'
+    +'.gel-toolbar input[type=text]{flex:1;min-width:180px;border:1px solid #d4c6f2;border-radius:10px;padding:10px 12px;font:inherit;font-size:12.5px;background:#faf7ff}'
+    +'.gel-toolbar select{border:1px solid #d7e3f3;border-radius:10px;padding:9px 10px;font:inherit;font-size:11.5px;font-weight:800;color:#42597e;background:#fff}'
+    +'.gel-modcard{background:#fff;border:1px solid #e0eaf7;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 14px 32px -26px rgba(11,42,91,.45)}'
+    +'.gel-modcard-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}'
+    +'.gel-modcard-h .gel-mnum2{width:32px;height:32px;border-radius:10px;background:#eff6ff;color:#1d4ed8;display:grid;place-items:center;font-weight:900;font-size:11px;flex:0 0 auto}'
+    +'.gel-modcard-h b{font-size:13.5px;color:var(--gel-navy);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    +'.gel-qcard{border:1px dashed #cdddf2;border-radius:13px;padding:12px;margin:10px 0;background:#fbfdff}'
+    +'.gel-qcard-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}'
+    +'.gel-qcard .gel-lbl{font-size:10.5px;letter-spacing:.4px;color:#52698f}'
+    +'.gel-qopts{display:grid;gap:5px}'
+    +'.gel-qopt{display:flex;align-items:center;gap:7px}'
+    +'.gel-qopt input[type=radio]{transform:scale(1.1);accent-color:#2563eb}'
+    +'.gel-qopt input[type=text]{flex:1;min-width:0;padding:7px 9px;border:1px solid #cfdcec;border-radius:8px;font:inherit;font-size:12px;background:#f7fafd}'
+    +'.gel-qopt .gel-lbl{width:18px;flex:0 0 auto}'
+    +'.gel-modactions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #eef3fa}'
+    +'.gel-savebar{position:sticky;bottom:8px;z-index:25;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;background:rgba(255,255,255,.92);backdrop-filter:blur(16px);border:1px solid #d9e6f7;border-radius:16px;box-shadow:0 18px 36px -22px rgba(11,42,91,.5);margin-top:14px}'
+    +'.gel-modal-backdrop{position:fixed;inset:0;z-index:100000;background:rgba(8,25,50,.55);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:18px}'
+    +'.gel-modal{width:100%;max-width:520px;max-height:90vh;overflow:auto;background:#fff;border:1px solid #dfe9f6;border-radius:20px;padding:22px;box-shadow:0 30px 70px -30px rgba(11,42,91,.6)}'
+    +'.gel-modal h3{margin:0 0 4px;font-size:18px;color:var(--gel-navy);font-weight:900;letter-spacing:-.3px}'
+    +'.gel-modal .gel-note{margin-bottom:10px}'
+    +'.gel-modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}'
+    +'.gel-modal .gel-field input,.gel-modal .gel-field select,.gel-modal .gel-field textarea{font-size:13px}'
+    +'.gel-modal .gel-field{margin:8px 0}'
+    +'.gel-ai-state{display:flex;gap:9px;align-items:center;font-size:12px;font-weight:800;color:#6d28d9;background:#f7f2ff;border:1px solid #e4d5fb;border-radius:11px;padding:9px 11px;margin-top:8px}'
+    +'.gel-ai-state:before{content:"";width:13px;height:13px;border:2px solid #c4b5fd;border-top-color:#7c3aed;border-radius:50%;animation:gelSpin .8s linear infinite;flex:0 0 auto}'
+    +'@media(max-width:900px){.gel-auth-card{grid-template-columns:1fr;max-width:520px;min-height:0}.gel-auth-brand{padding:24px 26px}.gel-auth-brand h1{font-size:23px;margin:12px 0 6px}.gel-auth-feats{display:none}.gel-auth-form{padding:24px 26px}.gel-hero-grid{grid-template-columns:1fr}.gel-ring{justify-self:start}.gel-modgrid{grid-template-columns:1fr}.gel-gtabs{width:100%}.gel-tabbtn{flex:1;text-align:center}}'
+    +'@media(max-width:640px){.gel-grid{grid-template-columns:1fr}.gel-stat{grid-template-columns:repeat(2,minmax(0,1fr))}.gel-wrap{padding:12px 10px 50px}.gel-title{font-size:17px}.gel-shell{padding:10px 10px 70px}.gel-appbar{padding:9px 52px 9px 10px;gap:8px;top:6px;border-radius:15px}.gel-brand img{width:38px;height:38px}.gel-brand-name{font-size:12.5px}.gel-brand-sub{font-size:9.5px}.gel-user-txt{display:none}.gel-logout{padding:7px 9px;font-size:10px}.gel-hero{padding:20px 18px;border-radius:18px}.gel-hero h1{font-size:21px}.gel-hero p{font-size:11px}.gel-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.gel-stat-mini{padding:7px 8px}.gel-stat-mini b{font-size:15px}.gel-stat-mini span{font-size:8px}.gel-ring{width:96px;height:96px}.gel-ring-in{width:68px;height:68px}.gel-ring-in b{font-size:20px}.gel-section-head h2{font-size:16px}.gel-mcard-top{height:64px}.gel-mbody{padding:12px 13px}.gel-mbody h3{font-size:14.5px}.gel-mdesc{font-size:11.5px;min-height:32px}.gel-modhero{padding:18px}.gel-modhero h1{font-size:20px}.gel-materi-card,.gel-quiz-card{padding:16px;border-radius:16px}.gel-question{font-size:15px}.gel-optbtn{padding:10px 11px;font-size:12px}.gel-auth-card{margin:10px auto 0;border-radius:20px}.gel-auth-form{padding:20px 18px}.gel-auth-brand{padding:20px 18px}.gel-auth-brand h1{font-size:21px}.gel-auth-head h2{font-size:19px}.gel-result-card{padding:20px 16px}.gel-score-ring{width:130px;height:130px}.gel-guru{padding:2px 0 70px}.gel-ghead{padding:14px}.gel-ghead h1{font-size:18px}.gel-savebar{bottom:4px;padding:10px}.gel-savebar .gel-btn.pri{flex:1;justify-content:center}.gel-modal{padding:16px}.gel-toolbar input[type=text]{min-width:120px}.gel-tabs-bar{width:100%}.gel-tabbtn{flex:1;text-align:center}.gel-appbar>.gel-badge{display:none}}';
     var st=document.createElement('style');st.setAttribute('data-gel','1');st.textContent=css;document.head.appendChild(st);
   })();
 
@@ -191,7 +377,7 @@
   }
 
   /* ============ state ============ */
-  var guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
+  var guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',autoDob:true,modules:[]};
   var guruDirty=false;   /* true bila guru sudah mengubah data & belum tersimpan */
   var guruLogoSaved=false; /* true bila logo di panel sudah benar-benar tersimpan di server */
   var cfgLoaded=false;   /* config server sudah dimuat sekali */
@@ -201,6 +387,14 @@
   var pubInfo=null;     /* {school,intro,modules[]} */
   var siswaCerts={};    /* module_id -> cert */
   var curMod=null,curCert=null;
+  var siswaAuto=null;      /* hasil pencarian NISN: {mode:loading|found|manual|off,found,name,className,hasDob} */
+  var siswaManualDob=false; /* siswa memilih masuk manual dengan tanggal lahir */
+  var siswaFilter='all';   /* filter kartu modul: all | todo | done */
+  var siswaTab='materi';   /* tab halaman modul: materi | kuis */
+  var quizIdx=0;           /* indeks soal aktif pada pemutar kuis */
+  var quizAnswers=[];      /* jawaban siswa per indeks soal */
+  var quizBusy=false;      /* mencegah klik ganda saat menilai */
+  var lookupTimer=null,lookupSeq=0;
 
   /* Draft lokal PER AKUN (kunci memakai id akun login): guru lain yang login di
      perangkat yang sama tidak melihat/menimpa draft ini. Bila belum ada akun,
@@ -211,14 +405,14 @@
     var raw=null;
     try{raw=JSON.parse(localStorage.getItem(LS_DRAFT+'_'+acctSuffix())||'null');}catch(e){raw=null;}
     if(raw&&typeof raw==='object'){
-      guruCfg={enabled:raw.enabled==='1',school:trim(raw.school),slug:trim(raw.slug),intro:trim(raw.intro),logo:trim(raw.logo),modules:Array.isArray(raw.modules)?raw.modules:[]};
+      guruCfg={enabled:raw.enabled==='1',school:trim(raw.school),slug:trim(raw.slug),intro:trim(raw.intro),logo:trim(raw.logo),autoDob:raw.autoDob!==false,modules:Array.isArray(raw.modules)?raw.modules:[]};
     }
     if(!guruCfg.school&&window.currentUser&&window.currentUser.school_name)guruCfg.school=trim(window.currentUser.school_name);
     if(!guruCfg.slug&&guruCfg.school)guruCfg.slug=slugify(guruCfg.school);
   }
   function writeDraft(){
     if(!guruAcct)return;
-    try{localStorage.setItem(LS_DRAFT+'_'+acctSuffix(),JSON.stringify({enabled:guruCfg.enabled?'1':'',school:guruCfg.school,slug:guruCfg.slug,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules}));}catch(e){}
+    try{localStorage.setItem(LS_DRAFT+'_'+acctSuffix(),JSON.stringify({enabled:guruCfg.enabled?'1':'',school:guruCfg.school,slug:guruCfg.slug,intro:guruCfg.intro,logo:guruCfg.logo,autoDob:guruCfg.autoDob?'1':'0',modules:guruCfg.modules}));}catch(e){}
   }
   /* Sertifikat siswa disimpan PER SISWA (kode sekolah + NISN): dua siswa yang
      memakai perangkat yang sama tidak saling melihat sertifikat satu sama lain. */
@@ -230,7 +424,7 @@
     uid=String(uid||'');
     if(uid===guruAcct)return false;
     guruAcct=uid;guruAcctEmail=String(email||'');
-    guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',modules:[]};
+    guruCfg={enabled:false,school:'',slug:'',intro:'',logo:'',autoDob:true,modules:[]};
     guruDirty=false;cfgLoaded=false;stuList=[];
     return true;
   }
@@ -259,165 +453,367 @@
   }
 
   /* ================================================================
-     PORTAL SISWA (overlay): login NISN+tanggal lahir -> modul -> kuis -> sertifikat
+     PORTAL SISWA (overlay): login NISN (tanggal lahir otomatis) -> modul -> kuis -> sertifikat
      ================================================================ */
+  function gelScrollTop(){
+    var ov=$('gelOverlay');if(ov)ov.scrollTop=0;
+    try{window.scrollTo(0,0);var se=document.scrollingElement||document.documentElement;if(se)se.scrollTop=0;if(document.body)document.body.scrollTop=0;}catch(e){}
+  }
   function siswaRenderLogin(presetSlug,err){
     var ov=ovInner();
     var lastSlug='';
     try{var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');if(s&&s.slug)lastSlug=s.slug;}catch(e){}
     var slugVal=trim(presetSlug)||lastSlug;
-    ov.innerHTML='<div class="gel-wrap"><div class="gel-login">'
-      +'<div class="gel-card gel-center">'
-      +'<img class="gel-logo" alt="Logo" src="assets/logo-mark.png" onerror="this.style.display=\'none\'"/>'
-      +'<h1 class="gel-title" style="font-size:23px">E-Learning Siswa</h1>'
-      +'<div class="gel-sub" style="margin-bottom:14px">Belajar mandiri: materi, kuis, dan sertifikat otomatis.<br/>Masuk dengan <b>NISN</b> dan <b>tanggal lahir</b> kamu.</div>'
-      +(slugVal?'':'<label class="gel-field" style="text-align:left"><span>Kode Sekolah</span><input id="gelSlug" placeholder="contoh: smp-nusantara" value="'+esc(slugVal)+'" autocapitalize="off"/></label>')
-      +'<label class="gel-field" style="text-align:left"><span>NISN</span><input id="gelNisn" inputmode="numeric" autocomplete="off" placeholder="Isi NISN kamu (angka)"/></label>'
-      +'<label class="gel-field" style="text-align:left"><span>Tanggal Lahir</span><input id="gelDob" type="text" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10"/></label>'
+    siswaAuto=null;siswaManualDob=false;lookupSeq++;
+    var canSlug=/^[a-z0-9-]{3,60}$/i.test(slugVal||'');
+    ov.innerHTML='<div class="gel-shell">'
+      +'<div class="gel-auth-card">'
+      +'<div class="gel-auth-brand">'
+      +'<div><div class="gel-auth-logo"><img alt="Logo" src="assets/logo-mark.png" onerror="this.style.display=\'none\'"/></div>'
+      +'<div class="gel-eyebrow" style="margin-top:14px;color:#bfdbfe">GURU SMART AI</div>'
+      +'<h1>Belajar lebih mudah,<br/>raih sertifikatmu.</h1>'
+      +'<p>Satu portal untuk membaca materi, mengerjakan kuis, dan mendapatkan sertifikat resmi sekolah.</p></div>'
+      +'<div class="gel-auth-steps"><div><b>1</b><span>Baca materi</span></div><div><b>2</b><span>Kerjakan kuis</span></div><div><b>3</b><span>Raih sertifikat</span></div></div>'
+      +'<div class="gel-auth-feats">'
+      +'<div><b>01</b><span>Masuk cepat dengan NISN</span></div>'
+      +'<div><b>02</b><span>Tanggal lahir terbaca otomatis</span></div>'
+      +'<div><b>03</b><span>Sertifikat siap diunduh</span></div></div>'
+      +'</div>'
+      +'<div class="gel-auth-form">'
+      +'<div class="gel-auth-head"><div class="gel-eyebrow" style="color:#2563eb">MASUK PORTAL</div><h2>Selamat datang, siswa!</h2><p>Masukkan NISN kamu. Tanggal lahir dibaca otomatis dari data sekolah agar kamu bisa langsung belajar.</p></div>'
+      +(canSlug?'':'<label class="gel-field"><span>Kode Sekolah</span><div class="gel-input-wrap"><span class="gel-input-ico">#</span><input id="gelSlug" placeholder="contoh: smp-nusantara" value="'+esc(slugVal)+'" autocapitalize="off"/></div></label>')
+      +'<label class="gel-field"><span>NISN</span><div class="gel-input-wrap"><span class="gel-input-ico">#</span><input id="gelNisn" inputmode="numeric" autocomplete="off" placeholder="Isi NISN kamu (angka)"/></div></label>'
+      +'<div id="gelLookupBox" class="gel-lookup-box"></div>'
+      +'<label class="gel-field" id="gelDobWrap" style="display:none"><span>Tanggal Lahir</span><input id="gelDob" type="text" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10"/></label>'
       +'<div class="gel-msg err" id="gelErr">'+esc(err||'')+'</div>'
-      +'<div class="gel-row" style="justify-content:center;margin-top:6px"><button type="button" class="gel-btn pri" id="gelLoginBtn" style="min-width:200px;justify-content:center">Masuk E-Learning</button></div>'
-      +'<div class="gel-note" style="margin-top:14px">Lupa NISN atau tanggal lahir? Tanyakan kepada guru di sekolahmu.</div>'
-      +(slugVal?'<div class="gel-note">Sekolah: <span class="gel-kbd">'+esc(slugVal)+'</span> <button type="button" class="gel-btn sm" id="gelChangeSlug" style="margin-left:6px">Ganti sekolah</button></div>':'')
+      +'<div class="gel-row" style="justify-content:center;margin-top:6px"><button type="button" class="gel-btn pri" id="gelLoginBtn" style="min-width:220px;justify-content:center">Masuk E-Learning</button></div>'
+      +'<div class="gel-note" style="text-align:center;margin:8px 0 0">NISN adalah nomor induk siswa nasional. Tanggal lahir tidak perlu diketik lagi.</div>'
+      +'<button type="button" class="gel-linkbtn" id="gelManualToggle">Masuk manual dengan tanggal lahir</button>'
+      +(slugVal?'<div class="gel-note" style="text-align:center;margin-top:10px">Sekolah: <span class="gel-kbd">'+esc(slugVal)+'</span> <button type="button" class="gel-btn sm" id="gelChangeSlug" style="margin-left:5px">Ganti sekolah</button></div>':'')
+      +'<div class="gel-auth-foot" style="margin-top:10px">Dengan masuk, kamu menyetujui penggunaan data belajar oleh sekolah.</div>'
       +'</div></div></div>';
-    function doLogin(){
+    function currentSlug(){
+      var el=$('gelSlug');
+      return slugVal||(el?trim(el.value):'');
+    }
+    function setDobVisible(on){
+      var w=$('gelDobWrap');if(w)w.style.display=on?'':'none';
+      if(!on){var d=$('gelDob');if(d)d.value='';}
+    }
+    function renderLookup(){
+      var box=$('gelLookupBox');if(!box)return;
+      if(!siswaAuto){box.innerHTML='';return;}
+      if(siswaAuto.mode==='loading'){
+        box.innerHTML='<div class="gel-lookup-card load"><div class="gel-avatar sm" style="background:#eff6ff;color:#2563eb">...</div><div class="gel-lookup-meta"><b>Membaca data siswa...</b><span>tanggal lahir dicek otomatis dari data sekolah</span></div></div>';
+        return;
+      }
+      if(siswaAuto.mode==='manual'){
+        box.innerHTML='<div class="gel-lookup-card err"><div class="gel-lookup-meta"><b>Mode otomatis belum tersedia</b><span>Masuk manual dengan NISN dan tanggal lahir.</span></div></div>';
+        setDobVisible(true);
+        return;
+      }
+      if(siswaAuto.mode==='off'){
+        box.innerHTML='<div class="gel-lookup-card err"><div class="gel-lookup-meta"><b>Mode otomatis nonaktif</b><span>Sekolah mengatur masuk dengan NISN + tanggal lahir.</span></div></div>';
+        setDobVisible(true);
+        return;
+      }
+      if(siswaAuto.mode==='found'){
+        if(siswaAuto.found){
+          var initial=String(siswaAuto.name||'S').trim().charAt(0).toUpperCase()||'S';
+          box.innerHTML='<div class="gel-lookup-card"><div class="gel-avatar sm">'+esc(initial)+'</div><div class="gel-lookup-meta"><b>'+esc(siswaAuto.name||'Siswa')+'</b><span>'+esc(siswaAuto.className||'Siswa')+'</span><div class="gel-autotag"><span class="gel-check">&#10003;</span>'+(siswaAuto.hasDob?'Tanggal lahir otomatis terbaca dari data sekolah':'NISN ditemukan — tanggal lahir belum diisi, masuk tetap diizinkan')+'</div></div></div>';
+        }else{
+          box.innerHTML='<div class="gel-lookup-card err"><div class="gel-lookup-meta"><b>NISN belum terdaftar</b><span>Periksa NISN kamu, atau minta guru menyinkronkan data siswa.</span></div></div>';
+        }
+        return;
+      }
+      box.innerHTML='';
+    }
+    function lookupStudent(after){
+      var slug=currentSlug();
+      var nisn=trim(($('gelNisn')&&$('gelNisn').value)||'').replace(/\D/g,'');
+      if(!/^[a-z0-9-]{3,60}$/i.test(slug)||nisn.length<4){siswaAuto=null;renderLookup();return;}
+      var seq=++lookupSeq;
+      siswaAuto={mode:'loading'};renderLookup();
+      apiGet('/lookup?slug='+encodeURIComponent(slug.toLowerCase())+'&nisn='+encodeURIComponent(nisn)).then(function(j){
+        if(seq!==lookupSeq)return;
+        if(j.__status>=400){siswaAuto={mode:'manual'};renderLookup();return;}
+        if(j.autoDob===false){siswaAuto={mode:'off'};renderLookup();return;}
+        siswaAuto={mode:'found',found:!!j.found,name:j.name||'',className:j.className||'',hasDob:!!j.hasDob};
+        renderLookup();
+        if(after&&siswaAuto.found)doLogin(true);
+      }).catch(function(){
+        if(seq!==lookupSeq)return;
+        siswaAuto={mode:'manual'};renderLookup();
+      });
+    }
+    function normalizeDob(raw){
+      var m=String(raw||'').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if(!m)return '';
+      var iso=m[3]+'-'+m[2]+'-'+m[1];
+      var dt=new Date(iso+'T12:00:00Z');
+      if(isNaN(dt.getTime())||dt.toISOString().slice(0,10)!==iso)return '';
+      return iso;
+    }
+    function doLogin(skipLookup){
       var e=$('gelErr');if(e)e.textContent='';
-      var slug=slugVal||trim($('gelSlug')&&$('gelSlug').value);
-      var nisn=trim($('gelNisn').value).replace(/\D/g,'');
-      var rawDob=trim($('gelDob').value), dm=rawDob.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-      var dob=dm?dm[3]+'-'+dm[2]+'-'+dm[1]:'';
-      if(dob){var dt=new Date(dob+'T12:00:00Z');if(isNaN(dt.getTime())||dt.toISOString().slice(0,10)!==dob)dob='';}
-      if(!/^[a-z0-9-]{3,60}$/i.test(slug)){$('gelErr').textContent='Isi kode sekolah dengan benar (contoh: smp-nusantara).';return;}
-      if(nisn.length<4){$('gelErr').textContent='NISN minimal 4 angka. Periksa kembali kartu ujian / bukti siswamu.';return;}
-      if(!dob){$('gelErr').textContent='Isi tanggal lahir dengan format DD/MM/YYYY.';return;}
-      var btn=$('gelLoginBtn');btn.disabled=true;btn.textContent='Memeriksa...';
-      apiPost('/login',{slug:slug,nisn:nisn,dob:dob}).then(function(j){
+      var slug=currentSlug();
+      var nisn=trim(($('gelNisn')&&$('gelNisn').value)||'').replace(/\D/g,'');
+      if(!/^[a-z0-9-]{3,60}$/i.test(slug)){if(e)e.textContent='Isi kode sekolah dengan benar (contoh: smp-nusantara).';return;}
+      if(nisn.length<4){if(e)e.textContent='NISN minimal 4 angka. Periksa kembali NISN kamu.';return;}
+      var manual=siswaManualDob||(siswaAuto&&siswaAuto.mode==='manual')||(siswaAuto&&siswaAuto.mode==='off');
+      var dob='';
+      if(manual){
+        dob=normalizeDob(($('gelDob')&&$('gelDob').value)||'');
+        if(!dob){if(e)e.textContent='Isi tanggal lahir dengan format DD/MM/YYYY.';return;}
+      }else if(!siswaAuto||siswaAuto.mode!=='found'){
+        if(!skipLookup){lookupStudent(true);return;}
+        if(e)e.textContent='NISN belum terverifikasi. Tunggu sebentar lalu coba lagi.';return;
+      }
+      var btn=$('gelLoginBtn');if(btn){btn.disabled=true;btn.textContent='Memeriksa...';}
+      var body={slug:slug,nisn:nisn};
+      if(manual)body.dob=dob;else body.auto='1';
+      apiPost('/login',body).then(function(j){
         if(j.__status>=400)fail(j);
-        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:dob,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
+        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
         siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
         siswaLoadHome();
-      }).catch(function(err){$('gelErr').textContent=err.message;btn.disabled=false;btn.textContent='Masuk E-Learning';});
+      }).catch(function(err){
+        if(e)e.textContent=err.message;
+        if(btn){btn.disabled=false;btn.textContent='Masuk E-Learning';}
+        if(!manual&&/HTTP 400|otomatis|tanggal lahir/i.test(String(err.message||''))){
+          siswaManualDob=true;setDobVisible(true);
+          var t=$('gelManualToggle');if(t)t.textContent='Kembali ke mode otomatis (NISN)';
+        }
+      });
     }
-    if($('gelLoginBtn'))$('gelLoginBtn').addEventListener('click',doLogin);
-    ov.querySelectorAll('#gelNisn').forEach(function(el){el.addEventListener('keydown',function(ev){if(ev.key==='Enter')doLogin();});});
+    if($('gelLoginBtn'))$('gelLoginBtn').addEventListener('click',function(){doLogin(false);});
+    if($('gelManualToggle'))$('gelManualToggle').addEventListener('click',function(){
+      siswaManualDob=!siswaManualDob;setDobVisible(siswaManualDob);
+      this.textContent=siswaManualDob?'Kembali ke mode otomatis (NISN)':'Masuk manual dengan tanggal lahir';
+      if(siswaManualDob){var d=$('gelDob');if(d)d.focus();}
+    });
+    if($('gelSlug'))$('gelSlug').addEventListener('input',function(){
+      siswaAuto=null;renderLookup();
+      if($('gelNisn')&&$('gelNisn').value.replace(/\D/g,'').length>=4){if(lookupTimer)clearTimeout(lookupTimer);lookupTimer=setTimeout(lookupStudent,600);}
+    });
+    if($('gelNisn'))$('gelNisn').addEventListener('input',function(){
+      if(lookupTimer)clearTimeout(lookupTimer);
+      siswaAuto=null;renderLookup();
+      var v=this.value.replace(/\D/g,'');
+      if(v.length>=4)lookupTimer=setTimeout(lookupStudent,550);
+    });
+    ov.querySelectorAll('#gelNisn').forEach(function(el){el.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();doLogin(false);}});});
     if($('gelChangeSlug'))$('gelChangeSlug').addEventListener('click',function(){siswaRenderLogin('');});
+    gelScrollTop();
   }
 
   function siswaLoadHome(){
     var ov=ovInner();
-    ov.innerHTML='<div class="gel-wrap">'+ovHead('Memuat...','')
-      +'<div class="gel-card gel-center"><div class="gel-note">Mengambil modul E-Learning...</div></div></div>';
+    ov.innerHTML='<div class="gel-shell"><div class="gel-card gel-center" style="padding:44px 20px"><div class="gel-note">Mengambil modul E-Learning...</div></div></div>';
     apiGet('/public?slug='+encodeURIComponent(siswaSesi.slug)).then(function(j){
       if(j.__status>=400)fail(j);
       pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',logo:j.logo||siswaSesi.logo||'',modules:Array.isArray(j.modules)?j.modules:[]};
       siswaRenderHome();
     }).catch(function(err){
       var ov2=ovInner();
-      ov2.innerHTML='<div class="gel-wrap">'+ovHead('E-Learning Siswa',siswaSesi?siswaSesi.school:'')
-      +'<div class="gel-card"><div class="gel-msg err">'+esc(err.message)+'</div><div class="gel-row" style="margin-top:12px"><button type="button" class="gel-btn" id="gelRetry">Coba Lagi</button><button type="button" class="gel-btn dgr" id="gelOut">Keluar</button></div></div></div>';
+      ov2.innerHTML='<div class="gel-shell"><div class="gel-card"><div class="gel-msg err">'+esc(err.message)+'</div><div class="gel-row" style="margin-top:12px"><button type="button" class="gel-btn" id="gelRetry">Coba Lagi</button><button type="button" class="gel-btn dgr" id="gelOut">Keluar</button></div></div></div>';
       $('gelRetry').onclick=function(){siswaLoadHome();};
       $('gelOut').onclick=siswaLogout;
     });
   }
   function siswaLogout(){
-    siswaSesi=null;pubInfo=null;curMod=null;
+    siswaSesi=null;pubInfo=null;curMod=null;curCert=null;siswaAuto=null;siswaManualDob=false;
     try{localStorage.removeItem(LS_SESI);}catch(e){}
     siswaRenderLogin('');
+  }
+  function pad2(n){return (Number(n)<10?'0':'')+Number(n);}
+  function siswaInitials(name){
+    var parts=String(name||'').trim().split(/\s+/).filter(Boolean);
+    var a=parts.length?parts[0].charAt(0):'S';
+    var b=parts.length>1?parts[parts.length-1].charAt(0):'';
+    return (a+b).toUpperCase()||'S';
   }
   function siswaRenderHome(){
     var ov=ovInner();
     var mods=pubInfo.modules||[];
-    var cards=mods.map(function(m){
-      var c=siswaCerts[m.id];
-      var badge=c?'<span class="gel-chip on">Lulus &#10003; Sertifikat</span>':'<span class="gel-chip">'+(m.questions&&m.questions.length?m.questions.length:'')+' soal &#183; lulus &#8805; '+Number(m.pass||70)+'</span>';
-      return '<div class="gel-mod-card"><h3>'+esc(m.title)+'</h3>'
-        +'<div class="gel-row" style="margin-bottom:6px">'+(m.kelas?'<span class="gel-chip gold">Kelas '+esc(m.kelas)+'</span>':'')+badge+'</div>'
-        +(m.desc?'<div class="gel-note">'+esc(m.desc)+'</div>':'')
-        +'<div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn pri" data-gel-open="'+esc(m.id)+'">Buka Modul</button>'
-        +(c?'<button type="button" class="gel-btn" data-gel-cert="'+esc(m.id)+'">Lihat Sertifikat</button>':'')+'</div></div>';
+    var done=mods.filter(function(m){return !!siswaCerts[m.id];}).length;
+    var pct=mods.length?Math.round(done*100/mods.length):0;
+    var filtered=mods.filter(function(m){
+      var c=!!siswaCerts[m.id];
+      return siswaFilter==='all'||(siswaFilter==='done'?c:!c);
+    });
+    var logo=(pubInfo.logo||'assets/logo-guru-smart-ai.png');
+    var firstName=String(siswaSesi.name||'Siswa').trim().split(/\s+/)[0]||'Siswa';
+    var cards=filtered.map(function(m){
+      var idx=mods.indexOf(m)+1;
+      var c=!!siswaCerts[m.id];
+      var total=(m.questions||[]).length;
+      return '<article class="gel-mcard">'
+        +'<div class="gel-mcard-top"><span class="gel-mnum"><small>MODUL</small>'+pad2(idx)+'</span><span class="gel-badge '+(c?'done':'')+'">'+(c?'Selesai':'Belum selesai')+'</span></div>'
+        +'<div class="gel-mbody"><h3>'+esc(m.title)+'</h3>'
+        +'<div class="gel-mmeta">'+(m.kelas?'<span class="gel-chip gold" style="padding:2px 7px">Kelas '+esc(m.kelas)+'</span>':'')+'<span>'+total+' soal</span><span>lulus ≥ '+Number(m.pass||70)+'</span></div>'
+        +(m.desc?'<p class="gel-mdesc">'+esc(m.desc)+'</p>':'')
+        +'<div class="gel-mbar"><span style="width:'+(c?100:0)+'%"></span></div>'
+        +'<div class="gel-mfoot"><span class="gel-note" style="margin:0">'+(c?'Sertifikat tersedia':'Belum dikerjakan')+'</span>'
+        +(c?'<button type="button" class="gel-btn sm" data-gel-open="'+esc(m.id)+'">Buka Modul</button><button type="button" class="gel-btn sm pri" data-gel-cert="'+esc(m.id)+'">Sertifikat</button>':'<button type="button" class="gel-btn sm pri" data-gel-open="'+esc(m.id)+'">Mulai Belajar</button>')
+        +'</div></div></article>';
     }).join('');
-    ov.innerHTML='<div class="gel-wrap">'
-      +ovHead(pubInfo.school||'E-Learning','Hai, '+siswaSesi.name+(siswaSesi.className?' ('+siswaSesi.className+')':'')+' &#183; '+dateID(),true,siswaLogout)
-      +(pubInfo.intro?'<div class="gel-card"><div class="gel-note" style="font-size:13px;color:#2c4066">'+esc(pubInfo.intro)+'</div></div>':'')
-      +(mods.length?cards:'<div class="gel-card gel-center"><div class="gel-note">Belum ada modul yang dipublikasikan guru. Silakan cek lagi nanti.</div></div>')
-      +'<div class="gel-row" style="margin-top:6px"><button type="button" class="gel-btn dgr" id="gelOut2">Keluar</button></div>'
+    var empty=filtered.length?'':'<div class="gel-empty"><b>Belum ada modul di kategori ini</b><p>'+(mods.length?'Coba pilih filter "Semua" untuk melihat seluruh modul.':'Belum ada modul yang dipublikasikan guru. Silakan cek lagi nanti.')+'</p></div>';
+    ov.innerHTML='<div class="gel-shell">'
+      +'<header class="gel-appbar">'
+      +'<div class="gel-brand"><img src="'+esc(logo)+'" alt="Logo sekolah" onerror="this.src=\'assets/logo-guru-smart-ai.png\'"/><div class="gel-brand-txt"><span class="gel-brand-name">'+esc(pubInfo.school||'E-Learning')+'</span><span class="gel-brand-sub">Portal E-Learning Siswa</span></div></div>'
+      +'<div class="gel-user"><div class="gel-avatar">'+esc(siswaInitials(siswaSesi.name))+'</div><div class="gel-user-txt"><b>'+esc(siswaSesi.name||'Siswa')+'</b><span>'+esc(siswaSesi.className||'Siswa')+'</span></div><button type="button" class="gel-logout" id="gelOut2">Keluar</button></div>'
+      +'</header>'
+      +'<section class="gel-hero"><div class="gel-hero-grid"><div>'
+      +'<div class="gel-eyebrow">'+esc(dateID())+'</div><h1>Halo, '+esc(firstName)+'!</h1>'
+      +'<p>'+(mods.length?'Kamu punya '+mods.length+' modul belajar. Baca materi, kerjakan kuis, dan raih sertifikat dengan nilai minimal batas lulus tiap modul.':'Guru belum menambahkan modul. Cek lagi nanti ya.')+'</p>'
+      +'<div class="gel-stats"><div class="gel-stat-mini"><b>'+mods.length+'</b><span>Modul</span></div><div class="gel-stat-mini"><b>'+done+'</b><span>Selesai</span></div><div class="gel-stat-mini"><b>'+done+'</b><span>Sertifikat</span></div></div>'
+      +'</div><div class="gel-ring" style="--p:'+pct+'"><div class="gel-ring-in"><b>'+pct+'%</b><span>PROGRES</span></div></div></div></section>'
+      +'<div class="gel-section-head"><div><h2>Modul Belajar</h2><p>Pilih modul, baca materi, lalu kerjakan kuisnya.</p></div><div class="gel-filters">'
+      +'<button type="button" class="gel-filter '+(siswaFilter==='all'?'on':'')+'" data-gel-filter="all">Semua</button>'
+      +'<button type="button" class="gel-filter '+(siswaFilter==='todo'?'on':'')+'" data-gel-filter="todo">Belum selesai</button>'
+      +'<button type="button" class="gel-filter '+(siswaFilter==='done'?'on':'')+'" data-gel-filter="done">Selesai</button>'
+      +'</div></div>'
+      +(filtered.length?'<div class="gel-modgrid">'+cards+'</div>':empty)
       +'</div>';
-    $('gelBackBtn').onclick=siswaLogout;
     $('gelOut2').onclick=siswaLogout;
+    ov.querySelectorAll('[data-gel-filter]').forEach(function(b){b.addEventListener('click',function(){siswaFilter=b.getAttribute('data-gel-filter');siswaRenderHome();});});
     ov.querySelectorAll('[data-gel-open]').forEach(function(b){b.addEventListener('click',function(){siswaOpenModule(b.getAttribute('data-gel-open'));});});
     ov.querySelectorAll('[data-gel-cert]').forEach(function(b){b.addEventListener('click',function(){var c=siswaCerts[b.getAttribute('data-gel-cert')];if(c)siswaShowCert(c);});});
+    gelScrollTop();
   }
   function siswaOpenModule(id){
     curMod=(pubInfo.modules||[]).find(function(m){return String(m.id)===String(id);})||null;
     if(!curMod){siswaLoadHome();return;}
+    siswaTab='materi';quizIdx=0;quizAnswers=[];quizBusy=false;
+    for(var i=0;i<(curMod.questions||[]).length;i++)quizAnswers.push(null);
     siswaRenderModule();
+  }
+  function siswaFormatText(t){
+    var s=String(t||'').trim();
+    if(!s)return '<div class="gel-empty" style="padding:18px;margin:0"><b>Belum ada materi</b><p>Guru belum menulis materi untuk modul ini. Kerjakan kuisnya atau hubungi guru.</p></div>';
+    return s.split(/\n{2,}/).map(function(p){
+      p=p.trim();if(!p)return '';
+      return '<p>'+esc(p).replace(/\n/g,'<br/>')+'</p>';
+    }).join('');
+  }
+  function siswaMateriHtml(){
+    var m=curMod||{};
+    return '<div class="gel-materi-card"><div class="gel-h">Materi Pembelajaran</div><div class="gel-materi-text">'+siswaFormatText(m.content)+'</div>'
+      +(m.link?'<div class="gel-row" style="margin-top:14px"><a class="gel-btn" href="'+esc(m.link)+'" target="_blank" rel="noopener">Buka Materi Tambahan →</a></div>':'')
+      +'<div class="gel-materi-cta"><button type="button" class="gel-btn pri" data-gel-tab="kuis">Lanjut ke Kuis ('+((m.questions||[]).length)+')</button><button type="button" class="gel-btn" id="gelBackHome2">Kembali ke Daftar Modul</button></div></div>';
+  }
+  function siswaQuizHtml(){
+    var m=curMod||{};
+    var qs=m.questions||[];
+    if(!qs.length)return '<div class="gel-empty"><b>Belum ada soal</b><p>Guru belum menambahkan soal untuk modul ini.</p></div>';
+    if(quizIdx>=qs.length)quizIdx=qs.length-1;
+    if(quizIdx<0)quizIdx=0;
+    while(quizAnswers.length<qs.length)quizAnswers.push(null);
+    var idx=quizIdx;
+    var q=qs[idx]||{q:'',opts:[]};
+    var opts=Array.isArray(q.opts)?q.opts:[];
+    var answeredCount=quizAnswers.filter(function(a){return a!=null&&a>=0;}).length;
+    var pct=Math.round(answeredCount*100/Math.max(1,qs.length));
+    var optsHtml=opts.map(function(o,oi){
+      var sel=quizAnswers[idx]===oi;
+      return '<button type="button" class="gel-optbtn'+(sel?' on':'')+'" data-gel-opt="'+idx+'_'+oi+'"><span class="gel-letter">'+String.fromCharCode(65+oi)+'</span><span>'+esc(o)+'</span>'+(sel?'<span class="gel-optcheck">✓</span>':'')+'</button>';
+    }).join('');
+    var dots=qs.map(function(_,qi){
+      var cls=qi===idx?'on':(quizAnswers[qi]!=null?'done':'');
+      return '<button type="button" class="gel-dotbtn '+cls+'" data-gel-qnav="'+qi+'" aria-label="Soal '+(qi+1)+'"></button>';
+    }).join('');
+    return '<div class="gel-quiz-card">'
+      +'<div class="gel-quiz-top"><div><div class="gel-eyebrow" style="color:#2563eb">KUIS</div><div class="gel-quiz-count">Soal '+(idx+1)+' dari '+qs.length+'</div></div><span class="gel-quiz-score-chip">'+answeredCount+' terjawab</span></div>'
+      +'<div class="gel-quiz-progress"><span style="width:'+pct+'%"></span></div>'
+      +'<h2 class="gel-question">'+esc(q.q)+'</h2>'
+      +'<div class="gel-options">'+optsHtml+'</div>'
+      +'<div class="gel-quiz-nav"><button type="button" class="gel-btn" id="gelQuizPrev" '+(idx===0?'disabled style="opacity:.45"':'')+'>← Sebelumnya</button><div class="gel-dots">'+dots+'</div>'
+      +(idx<qs.length-1?'<button type="button" class="gel-btn pri" id="gelQuizNext">Selanjutnya →</button>':'<button type="button" class="gel-btn pri" id="gelQuizSubmit">'+(quizBusy?'Menilai...':'Kumpulkan Jawaban')+'</button>')
+      +'</div><div class="gel-msg err" id="gelQuizErr"></div></div>';
   }
   function siswaRenderModule(){
     var ov=ovInner();
     var m=curMod;
-    var soal=(m.questions||[]).map(function(q,qi){
-      var opts=(q.opts||[]).map(function(o,oi){
-        return '<label class="gel-optlabel"><input type="radio" name="gelq'+qi+'" value="'+oi+'"/><span>'+esc(o)+'</span></label>';
-      }).join('');
-      return '<div class="gel-soal"><b>'+(qi+1)+'. '+esc(q.q)+'</b>'+opts+'</div>';
-    }).join('');
-    ov.innerHTML='<div class="gel-wrap">'
-      +ovHead(m.title,(m.kelas?'Kelas '+m.kelas+' &#183; ':'')+'Lulus minimal nilai '+Number(m.pass||70),true,function(){curMod=null;siswaRenderHome();})
-      +(m.desc?'<div class="gel-card"><div class="gel-note">'+esc(m.desc)+'</div></div>':'')
-      +(m.content?'<div class="gel-card"><div class="gel-h">Materi</div><div class="gel-materi">'+esc(m.content)+'</div></div>':'')
-      +(m.link?'<div class="gel-row" style="margin:0 0 12px"><a class="gel-btn" href="'+esc(m.link)+'" target="_blank" rel="noopener">Buka Materi Tambahan &#8599;</a></div>':'')
-      +'<div class="gel-card"><div class="gel-h">Kuis &#8212; '+(m.questions||[]).length+' soal pilihan ganda</div>'
-      +'<div class="gel-note">Pilih satu jawaban untuk setiap soal, lalu klik Kumpulkan. Nilai &#8805; '+Number(m.pass||70)+' dinyatakan LULUS dan sertifikat terbit otomatis.</div>'
-      +soal
-      +'<div class="gel-msg err" id="gelQuizErr"></div>'
-      +'<div class="gel-row" style="margin-top:10px"><button type="button" class="gel-btn pri" id="gelSubmit">Kumpulkan Jawaban</button></div></div>'
+    if(!m){siswaLoadHome();return;}
+    var total=(m.questions||[]).length;
+    var modIdx=((pubInfo&&pubInfo.modules)||[]).indexOf(m)+1;
+    var tab=siswaTab==='kuis'?'kuis':'materi';
+    var isDone=!!siswaCerts[m.id];
+    ov.innerHTML='<div class="gel-shell">'
+      +'<header class="gel-appbar"><button type="button" class="gel-back" id="gelBackBtn">← Kembali</button><div class="gel-brand" style="flex:1"><div class="gel-brand-txt"><span class="gel-brand-name">'+esc(m.title)+'</span><span class="gel-brand-sub">'+(m.kelas?'Kelas '+esc(m.kelas)+' · ':'')+total+' soal · lulus ≥ '+Number(m.pass||70)+'</span></div></div><span class="gel-badge '+(isDone?'done':'')+'">'+(isDone?'Selesai':'Belum selesai')+'</span></header>'
+      +'<section class="gel-modhero"><div class="gel-eyebrow">MODUL '+pad2(modIdx||1)+'</div><h1>'+esc(m.title)+'</h1>'+(m.desc?'<p>'+esc(m.desc)+'</p>':'')+'<div class="gel-modmeta">'+(m.kelas?'<span class="gel-chip gold">Kelas '+esc(m.kelas)+'</span>':'')+'<span class="gel-chip">'+total+' soal</span><span class="gel-chip">Nilai minimal '+Number(m.pass||70)+'</span></div></section>'
+      +'<div class="gel-tabs-bar"><button type="button" class="gel-tabbtn '+(tab==='materi'?'on':'')+'" data-gel-tab="materi">Materi</button><button type="button" class="gel-tabbtn '+(tab==='kuis'?'on':'')+'" data-gel-tab="kuis">Kuis ('+total+')</button></div>'
+      +(tab==='kuis'?siswaQuizHtml():siswaMateriHtml())
       +'</div>';
     $('gelBackBtn').onclick=function(){curMod=null;siswaRenderHome();};
-    $('gelSubmit').onclick=function(){
-      var answers=[],kosong=0;
-      (m.questions||[]).forEach(function(q,qi){
-        var sel=ov.querySelector('input[name="gelq'+qi+'"]:checked');
-        if(sel)answers.push(Number(sel.value));else{answers.push(-1);kosong++;}
-      });
-      if(kosong&&!window.confirm('Masih ada '+kosong+' soal belum dijawab. Kumpulkan sekarang?'))return;
-      var btn=$('gelSubmit');btn.disabled=true;btn.textContent='Menilai jawaban...';
-      apiPost('/grade',{slug:siswaSesi.slug,nisn:siswaSesi.nisn,dob:siswaSesi.dob,moduleId:m.id,answers:answers}).then(function(j){
-        if(j.__status>=400)fail(j);
-        /* Logo & profil tanda tangan terkini ikut dari server: sesi lama (tersimpan
-           sebelum logo dipasang) tetap menggambar sertifikat dengan logo terbaru. */
-        if(j.logo){siswaSesi.logo=j.logo;if(pubInfo)pubInfo.logo=j.logo;try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}}
-        if(j.certProfile&&siswaSesi)siswaSesi.certProfile=j.certProfile||{};
-        if(j.cert){siswaCerts[m.id]=j.cert;writeCerts(siswaSesi.slug,siswaSesi.nisn);}
-        siswaRenderResult(j);
-      }).catch(function(err){
-        $('gelQuizErr').textContent=err.message;
-        btn.disabled=false;btn.textContent='Kumpulkan Jawaban';
-      });
-    };
+    var bh2=$('gelBackHome2');if(bh2)bh2.onclick=function(){curMod=null;siswaRenderHome();};
+    ov.querySelectorAll('[data-gel-tab]').forEach(function(b){b.addEventListener('click',function(){siswaTab=b.getAttribute('data-gel-tab');quizIdx=0;siswaRenderModule();});});
+    ov.querySelectorAll('[data-gel-opt]').forEach(function(b){b.addEventListener('click',function(){
+      if(quizBusy)return;
+      var p=b.getAttribute('data-gel-opt').split('_');
+      quizAnswers[Number(p[0])]=Number(p[1]);
+      siswaRenderModule();
+      setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);
+    });});
+    var prev=$('gelQuizPrev');if(prev)prev.onclick=function(){if(quizIdx>0){quizIdx--;siswaRenderModule();setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);}};
+    var next=$('gelQuizNext');if(next)next.onclick=function(){if(quizIdx<total-1){quizIdx++;siswaRenderModule();setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);}};
+    ov.querySelectorAll('[data-gel-qnav]').forEach(function(b){b.addEventListener('click',function(){quizIdx=Number(b.getAttribute('data-gel-qnav'));siswaRenderModule();setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);});});
+    var submit=$('gelQuizSubmit');if(submit)submit.onclick=siswaSubmitQuiz;
+    gelScrollTop();
+  }
+  function siswaSubmitQuiz(){
+    if(quizBusy||!curMod)return;
+    var total=(curMod.questions||[]).length;
+    var kosong=quizAnswers.filter(function(a){return a==null||a<0;}).length;
+    if(kosong&&!window.confirm('Masih ada '+kosong+' soal belum dijawab. Kumpulkan sekarang?'))return;
+    quizBusy=true;
+    var btn=$('gelQuizSubmit');if(btn){btn.disabled=true;btn.textContent='Menilai...';}
+    var answers=quizAnswers.map(function(a){return a==null?-1:a;});
+    var body={slug:siswaSesi.slug,nisn:siswaSesi.nisn,moduleId:curMod.id,answers:answers};
+    if(siswaSesi.auto)body.auto='1';else body.dob=siswaSesi.dob||'';
+    apiPost('/grade',body).then(function(j){
+      if(j.__status>=400)fail(j);
+      if(j.logo){siswaSesi.logo=j.logo;if(pubInfo)pubInfo.logo=j.logo;try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}}
+      if(j.certProfile&&siswaSesi)siswaSesi.certProfile=j.certProfile||{};
+      if(j.cert){siswaCerts[curMod.id]=j.cert;writeCerts(siswaSesi.slug, siswaSesi.nisn);}
+      quizBusy=false;
+      siswaRenderResult(j);
+    }).catch(function(err){
+      quizBusy=false;
+      var e=$('gelQuizErr');if(e)e.textContent=err.message;
+      if(btn){btn.disabled=false;btn.textContent='Kumpulkan Jawaban';}
+    });
   }
   function siswaRenderResult(res){
     var ov=ovInner();
     var m=curMod||{};
-    ov.innerHTML='<div class="gel-wrap">'
-      +ovHead('Hasil Kuis',m.title||'',true,function(){curMod=null;siswaRenderHome();})
-      +'<div class="gel-card gel-center">'
-      +'<div style="font-size:54px;font-weight:900;color:'+(res.passed?'#0c7a4d':'#b3373a')+'">'+Number(res.score)+'</div>'
-      +'<div class="gel-note">Nilai kamu &#183; '+(res.cert&&res.cert.total!=null?res.cert.total:((m.questions||[]).length))+' soal &#183; batas lulus '+Number(res.passScore||m.pass||70)+'</div>'
-      +(res.passed
-        ?'<div class="gel-chip on" style="font-size:13px;padding:7px 16px">SELAMAT, KAMU LULUS! &#127891; Sertifikat telah terbit otomatis.</div>'
-        :'<div class="gel-chip off" style="font-size:13px;padding:7px 16px">Belum lulus. Pelajari lagi materinya lalu coba lagi &#8212; kamu pasti bisa!</div>')
-      +'<div class="gel-row" style="justify-content:center;margin-top:14px">'
-      +(res.passed?'<button type="button" class="gel-btn pri" id="gelSeeCert">Lihat Sertifikat</button>':'')
+    var score=Number(res.score||0);
+    var passed=!!res.passed;
+    var color=passed?'#0f9f6e':'#dc2626';
+    var ring='conic-gradient('+color+' '+Math.max(0,Math.min(100,score))+'%,#e8eff9 0)';
+    var total=(res.cert&&res.cert.total!=null)?res.cert.total:((m.questions||[]).length);
+    var benar=Math.round(score*total/100);
+    ov.innerHTML='<div class="gel-shell">'
+      +'<header class="gel-appbar"><button type="button" class="gel-back" id="gelBackBtn">← Kembali</button><div class="gel-brand" style="flex:1"><div class="gel-brand-txt"><span class="gel-brand-name">Hasil Kuis</span><span class="gel-brand-sub">'+esc(m.title||'')+'</span></div></div><span class="gel-badge '+(passed?'done':'')+'">'+(passed?'Lulus':'Belum lulus')+'</span></header>'
+      +'<div class="gel-result-card">'
+      +'<div class="gel-score-ring" style="background:'+ring+'"><div class="gel-score-in"><b>'+score+'</b><span>DARI 100</span></div></div>'
+      +'<div class="gel-eyebrow" style="color:'+(passed?'#0f9f6e':'#dc2626')+'">'+(passed?'SELAMAT, KAMU LULUS':'BELUM LULUS')+'</div>'
+      +'<h1>'+(passed?'Sertifikat sudah terbit!':'Terus semangat, coba lagi!')+'</h1>'
+      +'<div class="gel-note">'+esc(m.title||'Modul')+' · '+benar+' dari '+total+' soal benar · batas lulus '+Number(res.passScore||m.pass||70)+'</div>'
+      +'<div class="gel-result-chips">'+(res.cert?'<span class="gel-chip on">Sertifikat '+esc(res.cert.code||'')+'</span>':'<span class="gel-chip off">Sertifikat belum terbit</span>')+'</div>'
+      +'<div class="gel-result-actions">'
+      +(passed?'<button type="button" class="gel-btn pri" id="gelSeeCert">Lihat Sertifikat</button>':'')
       +'<button type="button" class="gel-btn" id="gelRetryQuiz">Ulangi Kuis</button>'
       +'<button type="button" class="gel-btn" id="gelBackHome">Kembali ke Daftar Modul</button>'
-      +'</div></div>'
-      +'<div id="gelCertArea"></div>'
-      +'</div>';
+      +'</div></div></div>';
     $('gelBackBtn').onclick=function(){curMod=null;siswaRenderHome();};
     $('gelBackHome').onclick=function(){curMod=null;siswaRenderHome();};
-    $('gelRetryQuiz').onclick=function(){siswaRenderModule();};
+    $('gelRetryQuiz').onclick=function(){quizIdx=0;quizAnswers=[];for(var i=0;i<(m.questions||[]).length;i++)quizAnswers.push(null);quizBusy=false;siswaTab='kuis';siswaRenderModule();};
     if(res.passed&&res.cert)$('gelSeeCert').onclick=function(){siswaShowCert(res.cert);};
+    gelScrollTop();
   }
   function siswaShowCert(cert){
     curCert=cert;
@@ -433,6 +829,7 @@
       +'<button type="button" class="gel-btn" id="gelCertPrint">Cetak</button>'
       +'</div></div></div>';
     $('gelBackBtn').onclick=function(){curCert=null;siswaRenderHome();};
+    gelScrollTop();
     var logoSrc=(pubInfo&&pubInfo.logo)||(siswaSesi&&siswaSesi.logo)||'';
     function certLogoNote(){
       var el=$('gelCertImg');
@@ -888,63 +1285,86 @@
     if(!c)return null;
     return c;
   }
+  var guruTab='modul';
   function guruRender(){
     var c=guruShell();
     if(!c){openOverlay('siswa');return;}
     readDraft();
     var mods=guruCfg.modules||[];
-    var modHtml=mods.map(function(m,i){return guruModHtml(m,i);}).join('')||'<div class="gel-note">Belum ada modul. Klik <b>+ Tambah Modul</b> untuk membuat materi + kuis pertama. Siswa akan melihat modul ini di portal E-Learning setelah kamu klik <b>Simpan E-Learning</b>.</div>';
-    c.innerHTML=''
-      +'<div style="max-width:1020px;margin:0 auto;padding:8px 4px 60px" id="gelGuru">'
-      +'<div class="gel-card" style="background:linear-gradient(135deg,#eaf3ff,#f6f9ff)">'
-      +'<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">'
-      +'<div><h1 class="gel-title" style="font-size:22px">E-Learning / LMS</h1><div class="gel-sub">Belajar mandiri siswa: modul materi, kuis pilihan ganda, sertifikat otomatis. <b>Fitur aplikasi</b> &#8212; siswa masuk dengan NISN + tanggal lahir.</div>'
-      +'<div class="gel-note" style="margin-top:5px">&#128100; Data mengikuti akun yang login: <span class="gel-kbd">'+esc(guruAcctEmail||('akun '+acctSuffix()))+'</span> &#8212; tersimpan terpisah untuk tiap akun guru, aman dipakai bergantian di perangkat yang sama.</div></div>'
-      +'<div class="gel-row"><span class="gel-chip '+(guruCfg.enabled?'on':'off')+'" id="gelChip">'+(guruCfg.enabled?'AKTIF':'NONAKTIF')+'</span>'
-      +'<button type="button" class="gel-btn sm" id="gelPreview">Lihat sebagai Siswa</button></div></div></div>'
+    var modHtml=mods.map(function(m,i){return guruModHtml(m,i);}).join('')||'<div class="gel-empty"><b>Belum ada modul</b><p>Klik <b>+ Tambah Modul Manual</b> atau buat modul otomatis dengan AI di atas. Modul baru akan tampil di portal siswa setelah disimpan ke server.</p></div>';
+    var autoDob=guruCfg.autoDob!==false;
+    c.innerHTML='<div class="gel-guru" id="gelGuru">'
+      +'<div class="gel-ghead"><div><h1>E-Learning / LMS</h1><p>Buat modul materi, kuis, dan soal secara manual atau dengan AI Puter. Siswa masuk cukup dengan NISN — tanggal lahir dibaca otomatis dari data sekolah.</p>'
+      +'<div class="gel-note" style="margin-top:5px">Akun: <span class="gel-kbd">'+esc(guruAcctEmail||('akun '+acctSuffix()))+'</span> — data tersimpan terpisah untuk tiap akun guru.</div></div>'
+      +'<div class="gel-row"><span class="gel-chip '+(guruCfg.enabled?'on':'off')+'" id="gelChip">'+(guruCfg.enabled?'AKTIF':'NONAKTIF')+'</span><button type="button" class="gel-btn sm" id="gelPreview">Lihat sebagai Siswa</button></div></div>'
 
-      +'<div class="gel-card"><div class="gel-h">1 &#183; Pengaturan Sekolah &amp; Portal</div>'
-      +'<div class="gel-grid">'
-      +'<label class="gel-field"><span>Nama sekolah (tampil di portal &amp; sertifikat)</span><input id="gelSchool" value="'+esc(guruCfg.school)+'" placeholder="contoh: SMP Nusantara"/></label>'
-      +'<label class="gel-field"><span>Kode sekolah untuk siswa masuk (huruf kecil/angka, tanpa spasi)</span><input id="gelSlug" value="'+esc(guruCfg.slug)+'" placeholder="contoh: smp-nusantara" autocapitalize="off"/></label>'
-      +'<label class="gel-field gel-wide"><span>Sambutan untuk siswa (opsional)</span><textarea id="gelIntro" placeholder="Selamat belajar! Kerjakan modul dan kuis, lalu raih sertifikatmu.">'+esc(guruCfg.intro)+'</textarea></label>'
-      +'<div class="gel-field"><span>Status E-Learning</span><select id="gelEnabled"><option value="1"'+(guruCfg.enabled?' selected':'')+'>AKTIF &#8212; siswa dapat masuk &amp; belajar</option><option value="0"'+(!guruCfg.enabled?' selected':'')+'>NONAKTIF &#8212; portal ditutup</option></select></div>'
-      +'<div class="gel-field"><span>Logo sertifikat (opsional)</span><div class="gel-row">'+(guruCfg.logo?'<img src="'+esc(guruCfg.logo)+'" alt="logo" style="width:46px;height:46px;object-fit:contain;border:1px solid #dbe6f4;border-radius:10px;background:#fff"/>':'')+'<input type="file" id="gelLogoFile" accept="image/*" style="font-size:11.5px"/><button type="button" class="gel-btn sm" id="gelLogoKop">Ambil dari Kop Surat</button>'+(guruCfg.logo?'<button type="button" class="gel-btn sm dgr" id="gelLogoDel">Hapus</button>':'')+'</div><div class="gel-note" id="gelLogoState" style="margin-top:4px"></div></div>'
-      +'</div>'
-      +'<div class="gel-msg" id="gelCfgMsg"></div></div>'
+      +'<div class="gel-gtabs" id="gelGuruTabs"><button type="button" class="gel-tabbtn '+(guruTab==='modul'?'on':'')+'" data-gel-gtab="modul">Modul & Kuis</button><button type="button" class="gel-tabbtn '+(guruTab==='siswa'?'on':'')+'" data-gel-gtab="siswa">Siswa & Hasil</button><button type="button" class="gel-tabbtn '+(guruTab==='atur'?'on':'')+'" data-gel-gtab="atur">Pengaturan</button></div>'
 
-      +'<div class="gel-card"><div class="gel-h">2 &#183; Tautan untuk Siswa</div>'
-      +'<div class="gel-note">Bagikan tautan berikut ke siswa (WhatsApp/grup kelas). Siswa membukanya lalu langsung masuk dengan NISN + tanggal lahir &#8212; tanpa akun, tanpa password.</div>'
-      +'<div class="gel-row"><span class="gel-kbd" id="gelShareLink" style="max-width:100%;overflow-wrap:anywhere">'+esc(shareUrl())+'</span>'
-      +'<button type="button" class="gel-btn sm" id="gelCopyLink">Salin Tautan</button>'
-      +'<button type="button" class="gel-btn sm grn" id="gelWaLink">Kirim WhatsApp</button></div></div>'
-
-      +'<div class="gel-card"><div class="gel-h">3 &#183; Modul Materi &amp; Kuis</div>'
+      +'<div class="gel-pane" data-gel-pane="modul"'+(guruTab==='modul'?'':' hidden')+'>'
+      +'<div class="gel-toolbar"><input id="gelAiTopic" type="text" placeholder="Topik modul otomatis, contoh: Sistem Tata Surya"/><select id="gelAiCount"><option value="5">5 soal</option><option value="3">3 soal</option><option value="10">10 soal</option></select><select id="gelAiLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select><button type="button" class="gel-btn ai" id="gelModAi">&#10024; Modul + Kuis Otomatis (AI)</button><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul Manual</button></div>'
+      +'<div class="gel-note" style="margin:-4px 2px 10px">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Semua soal AI tetap bisa diubah manual.</div>'
       +'<div id="gelMods">'+modHtml+'</div>'
-      +'<div class="gel-row" style="margin-top:10px"><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul</button><input id="gelAiTopic" placeholder="Topik modul otomatis (AI), contoh: Sistem Tata Surya" style="flex:1;min-width:210px;border:1px solid #d4c6f2;border-radius:10px;padding:10px 12px;font:inherit;font-size:13px;background:#faf7ff"/><button type="button" class="gel-btn ai" id="gelModAi">&#10024; Modul + Kuis Otomatis (AI)</button></div>'
-      +'<div class="gel-note" style="margin-top:6px">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Soal tetap bisa dibuat manual lewat tombol <b>+ Tambah Soal (manual)</b> di tiap modul.</div></div>'
+      +'</div>'
 
-      +'<div class="gel-card"><div class="gel-h">4 &#183; Siswa yang Bisa Masuk</div>'
-      +'<div class="gel-note">Siswa masuk dengan <b>NISN + tanggal lahir</b>. Data diambil dari <b>Data Siswa</b> aplikasi &#8212; pastikan NISN dan tanggal lahir tiap siswa sudah terisi di sana.</div>'
-      +'<div class="gel-row"><button type="button" class="gel-btn" id="gelSyncStu">Sinkron Data Siswa dari Aplikasi</button><span class="gel-note" id="gelStuCount" style="margin:0"></span></div>'
-      +'<div id="gelStuBox"></div></div>'
+      +'<div class="gel-pane" data-gel-pane="siswa"'+(guruTab==='siswa'?'':' hidden')+'>'
+      +'<div class="gel-card"><div class="gel-h">Sinkron Data Siswa</div><div class="gel-note">Siswa masuk cukup dengan NISN. Pastikan NISN dan tanggal lahir tiap siswa sudah terisi di menu Data Siswa. Tanggal lahir tidak ditampilkan di browser siswa.</div><div class="gel-row"><button type="button" class="gel-btn" id="gelSyncStu">Sinkron Data Siswa dari Aplikasi</button><span class="gel-note" id="gelStuCount" style="margin:0"></span></div><div id="gelStuBox"></div></div>'
+      +'<div class="gel-card"><div class="gel-h">Hasil Belajar Siswa</div><div id="gelResultBox"><div class="gel-note">Klik <b>Muat Hasil</b> untuk melihat riwayat kuis dan sertifikat.</div></div><div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn" id="gelLoadRes">Muat Hasil</button></div></div>'
+      +'</div>'
 
-      +'<div class="gel-card"><div class="gel-h">5 &#183; Hasil Belajar Siswa</div>'
-      +'<div id="gelResultBox"><div class="gel-note">Klik <b>Muat Hasil</b> untuk melihat riwayat kuis dan sertifikat yang telah terbit.</div></div>'
-      +'<div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn" id="gelLoadRes">Muat Hasil</button></div></div>'
+      +'<div class="gel-pane" data-gel-pane="atur"'+(guruTab==='atur'?'':' hidden')+'>'
+      +'<div class="gel-card"><div class="gel-h">Pengaturan Sekolah &amp; Portal</div><div class="gel-grid">'
+      +'<label class="gel-field"><span>Nama sekolah (tampil di portal &amp; sertifikat)</span><input id="gelSchool" value="'+esc(guruCfg.school)+'" placeholder="contoh: SMP Nusantara"/></label>'
+      +'<label class="gel-field"><span>Kode sekolah untuk siswa masuk</span><input id="gelSlug" value="'+esc(guruCfg.slug)+'" placeholder="contoh: smp-nusantara" autocapitalize="off"/></label>'
+      +'<label class="gel-field gel-wide"><span>Sambutan untuk siswa (opsional)</span><textarea id="gelIntro" placeholder="Selamat belajar! Kerjakan modul dan kuis, lalu raih sertifikatmu.">'+esc(guruCfg.intro)+'</textarea></label>'
+      +'<div class="gel-field"><span>Status E-Learning</span><select id="gelEnabled"><option value="1"'+(guruCfg.enabled?' selected':'')+'>AKTIF — siswa dapat masuk &amp; belajar</option><option value="0"'+(!guruCfg.enabled?' selected':'')+'>NONAKTIF — portal ditutup</option></select></div>'
+      +'<div class="gel-field"><span>Mode masuk siswa</span><select id="gelAutoDob"><option value="1"'+(autoDob?' selected':'')+'>NISN otomatis — tanggal lahir dibaca server (disarankan)</option><option value="0"'+(!autoDob?' selected':'')+'>NISN + tanggal lahir manual</option></select><div class="gel-note" style="margin-top:5px">'+(autoDob?'Siswa cukup mengetik NISN; tanggal lahir tidak ditampilkan di browser.':'Siswa wajib memasukkan NISN dan tanggal lahir.')+'</div></div>'
+      +'<div class="gel-field gel-wide"><span>Logo sertifikat (opsional)</span><div class="gel-row">'+(guruCfg.logo?'<img src="'+esc(guruCfg.logo)+'" alt="logo" style="width:46px;height:46px;object-fit:contain;border:1px solid #dbe6f4;border-radius:10px;background:#fff"/>':'')+'<label class="gel-filebtn">Pilih Logo<input type="file" id="gelLogoFile" accept="image/*"/></label><button type="button" class="gel-btn sm" id="gelLogoKop">Ambil dari Kop Surat</button>'+(guruCfg.logo?'<button type="button" class="gel-btn sm dgr" id="gelLogoDel">Hapus</button>':'')+'</div><div class="gel-note" id="gelLogoState" style="margin-top:4px"></div></div>'
+      +'</div><div class="gel-msg" id="gelCfgMsg"></div></div>'
 
-      +'<div class="gel-card" style="position:sticky;bottom:8px">'
-      +'<div class="gel-row"><button type="button" class="gel-btn pri" id="gelSave" style="min-width:240px;justify-content:center">Simpan E-Learning ke Server</button>'
-      +'<span class="gel-note" id="gelSaveMsg" style="margin:0"></span></div></div>'
+      +'<div class="gel-card"><div class="gel-h">Tautan untuk Siswa</div><div class="gel-note">Bagikan tautan berikut ke siswa (WhatsApp/grup kelas). Siswa membukanya lalu langsung masuk dengan NISN — tanggal lahir terbaca otomatis.</div><div class="gel-row"><span class="gel-kbd" id="gelShareLink" style="max-width:100%;overflow-wrap:anywhere">'+esc(shareUrl())+'</span><button type="button" class="gel-btn sm" id="gelCopyLink">Salin Tautan</button><button type="button" class="gel-btn sm grn" id="gelWaLink">Kirim WhatsApp</button></div></div>'
+
+      +'<div class="gel-card"><div class="gel-h">Catatan Keamanan</div><div class="gel-note">Mode otomatis membuat NISN menjadi kunci masuk. Bagikan NISN hanya kepada siswa yang berhak, dan jangan menempel daftar NISN di tempat publik. Tanggal lahir lengkap tidak dikirim ke browser siswa.</div></div>'
+      +'</div>'
+
+      +'<div class="gel-savebar"><button type="button" class="gel-btn pri" id="gelSave" style="min-width:240px;justify-content:center">Simpan E-Learning ke Server</button><span class="gel-note" id="gelSaveMsg" style="margin:0"></span></div>'
       +'</div>';
-
-    /* ---- event pengaturan ---- */
+    bindGuruTabs();
+    bindGuruSettings();
     $('gelPreview').onclick=function(){openOverlay('siswa',guruCfg.slug);};
-    $('gelSchool').addEventListener('input',function(){guruCfg.school=this.value;guruDirty=true;writeDraft();});
-    $('gelSlug').addEventListener('input',function(){guruCfg.slug=slugify(this.value);guruDirty=true;writeDraft();});
-    $('gelIntro').addEventListener('input',function(){guruCfg.intro=this.value;guruDirty=true;writeDraft();});
-    $('gelEnabled').addEventListener('change',function(){guruCfg.enabled=this.value==='1';guruDirty=true;writeDraft();refreshChips();toast(guruCfg.enabled?'E-Learning akan AKTIF setelah disimpan ke server.':'E-Learning akan ditutup setelah disimpan.');});
-    $('gelLogoFile').addEventListener('change',function(e){
+    $('gelAddMod').onclick=function(){
+      guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:'',kelas:'',desc:'',content:'',link:'',passScore:70,questions:[{q:'',opts:['','','',''],a:0}]});
+      guruDirty=true;guruTab='modul';writeDraft();guruRender();
+      setTimeout(function(){var el=document.getElementById('gelMod'+(guruCfg.modules.length-1));if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},80);
+    };
+    if($('gelModAi'))$('gelModAi').onclick=function(){openAiModal('module');};
+    bindModEvents();
+    $('gelSyncStu').onclick=syncStudents;
+    $('gelLoadRes').onclick=loadResults;
+    $('gelSave').onclick=saveLms;
+    refreshChips();
+    logoStateRender();
+    updateStuCount();
+    if(!cfgLoaded){cfgLoaded=true;loadConfig({rerender:true});}
+  }
+  function bindGuruTabs(){
+    var tabs=$('gelGuruTabs');if(!tabs)return;
+    tabs.querySelectorAll('[data-gel-gtab]').forEach(function(b){
+      b.addEventListener('click',function(){
+        guruTab=b.getAttribute('data-gel-gtab');
+        tabs.querySelectorAll('[data-gel-gtab]').forEach(function(x){x.className='gel-tabbtn'+(x===b?' on':'');});
+        var root=$('gelGuru');if(root)root.querySelectorAll('[data-gel-pane]').forEach(function(p){p.hidden=p.getAttribute('data-gel-pane')!==guruTab;});
+        var top=$('gelGuru');if(top)top.scrollIntoView({behavior:'smooth',block:'start'});
+      });
+    });
+  }
+  function bindGuruSettings(){
+    function onInput(el,fn){if(el)el.addEventListener('input',function(){fn(this);guruDirty=true;writeDraft();});}
+    onInput($('gelSchool'),function(el){guruCfg.school=trim(el.value);});
+    onInput($('gelSlug'),function(el){guruCfg.slug=slugify(el.value);var s=$('gelShareLink');if(s)s.textContent=shareUrl();});
+    onInput($('gelIntro'),function(el){guruCfg.intro=el.value;});
+    var en=$('gelEnabled');if(en)en.addEventListener('change',function(){guruCfg.enabled=this.value==='1';guruDirty=true;writeDraft();refreshChips();toast(guruCfg.enabled?'E-Learning akan AKTIF setelah disimpan ke server.':'E-Learning akan ditutup setelah disimpan.');});
+    var ad=$('gelAutoDob');if(ad)ad.addEventListener('change',function(){guruCfg.autoDob=this.value==='1';guruDirty=true;writeDraft();});
+    var lf=$('gelLogoFile');if(lf)lf.addEventListener('change',function(e){
       var f=e.target.files&&e.target.files[0];if(!f)return;
       imageToLogo(f,function(dataUrl){
         if(!dataUrl){toast('Gagal membaca gambar logo. Gunakan file PNG/JPG lain (maks 600 KB setelah dimampatkan).','err');return;}
@@ -953,31 +1373,23 @@
         saveLogoNow();
       });
     });
-    $('gelLogoKop').onclick=function(){fetchKopLogo(function(dataUrl){
+    var kop=$('gelLogoKop');if(kop)kop.onclick=function(){fetchKopLogo(function(dataUrl){
       if(dataUrl){guruCfg.logo=dataUrl;guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();toast('Logo diambil dari Kop Surat aplikasi. Menyimpan ke server...','ok');saveLogoNow();}
       else toast('Kop surat aplikasi belum memiliki logo. Unggah manual atau isi Kop Surat di Pengaturan.','err');
     });};
-    if($('gelLogoDel'))$('gelLogoDel').onclick=function(){guruCfg.logo='';guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();saveLogoNow();};
-    $('gelCopyLink').onclick=function(){copyText(shareUrl(),'Tautan siswa sudah disalin. Bagikan ke siswa lewat WhatsApp/grup kelas.');};
-    $('gelWaLink').onclick=function(){
-      var t='E-Learning '+((guruCfg.school||'Sekolah'))+' \u2014 belajar mandiri & kuis dengan sertifikat. Masuk dengan NISN + tanggal lahir: '+shareUrl();
+    var del=$('gelLogoDel');if(del)del.onclick=function(){guruCfg.logo='';guruDirty=true;guruLogoSaved=false;writeDraft();guruRender();logoStateRender();saveLogoNow();};
+    var copy=$('gelCopyLink');if(copy)copy.onclick=function(){copyText(shareUrl(),'Tautan siswa sudah disalin. Bagikan ke siswa lewat WhatsApp/grup kelas.');};
+    var wa=$('gelWaLink');if(wa)wa.onclick=function(){
+      var t='E-Learning '+((guruCfg.school||'Sekolah'))+' — belajar mandiri & kuis dengan sertifikat. Masuk cukup dengan NISN: '+shareUrl();
       window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
     };
-    /* ---- modul ---- */
-    $('gelAddMod').onclick=function(){
-      guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:'',kelas:'',desc:'',content:'',link:'',passScore:70,questions:[{q:'',opts:['','','',''],a:0}]});
-      guruDirty=true;writeDraft();guruRender();
-    };
-    if($('gelModAi'))$('gelModAi').onclick=aiNewModule;
-    bindModEvents();
-    /* ---- siswa & hasil ---- */
-    $('gelSyncStu').onclick=syncStudents;
-    $('gelLoadRes').onclick=loadResults;
-    $('gelSave').onclick=saveLms;
-    refreshChips();
-    logoStateRender();
-    updateStuCount();
-    if(!cfgLoaded){cfgLoaded=true;loadConfig({rerender:true});}
+  }
+  function collectSettings(){
+    if($('gelSchool'))guruCfg.school=trim($('gelSchool').value);
+    if($('gelSlug'))guruCfg.slug=slugify($('gelSlug').value||guruCfg.slug);
+    if($('gelIntro'))guruCfg.intro=trim($('gelIntro').value);
+    if($('gelEnabled'))guruCfg.enabled=$('gelEnabled').value==='1';
+    if($('gelAutoDob'))guruCfg.autoDob=$('gelAutoDob').value==='1';
   }
   function refreshChips(){
     var chip=$('gelChip');if(!chip)return;
@@ -1020,22 +1432,26 @@
   function guruModHtml(m,i){
     var qs=(m.questions||[]).map(function(q,qi){
       var opts=(q.opts&&q.opts.length?q.opts:['','','','']).slice(0,6);while(opts.length<2)opts.push('');
-      return '<div class="gel-q"><div class="gel-row" style="justify-content:space-between"><span class="gel-lbl">Soal '+(qi+1)+'</span><button type="button" class="gel-btn sm dgr" data-gel-qdel="'+i+'_'+qi+'">Hapus soal</button></div>'
+      return '<div class="gel-qcard"><div class="gel-qcard-h"><span class="gel-lbl">Soal '+(qi+1)+'</span><button type="button" class="gel-btn sm dgr" data-gel-qdel="'+i+'_'+qi+'">Hapus soal</button></div>'
         +'<label class="gel-field" style="margin-top:6px"><span>Pertanyaan</span><textarea data-gel-q="'+i+'_'+qi+'" rows="2" style="min-height:56px">'+esc(q.q)+'</textarea></label>'
-        +opts.map(function(o,oi){return '<label class="gel-opt"><input type="radio" name="gelans'+i+'_'+qi+'" data-gel-ans="'+i+'_'+qi+'" value="'+oi+'"'+(Number(q.a)===oi?' checked':'')+'/><span class="gel-lbl">'+String.fromCharCode(65+oi)+'</span><input type="text" data-gel-opt="'+i+'_'+qi+'_'+oi+'" value="'+esc(o)+'" placeholder="Opsi '+String.fromCharCode(65+oi)+'"/></label>';}).join('')
-        +'<div class="gel-row" style="margin-top:6px"><button type="button" class="gel-btn sm" data-gel-oadd="'+i+'_'+qi+'">+ Opsi</button><span class="gel-note" style="margin:0">Tandai &#9679; pada jawaban yang BENAR.</span></div></div>';
+        +'<div class="gel-qopts">'+opts.map(function(o,oi){return '<div class="gel-qopt"><input type="radio" name="gelans'+i+'_'+qi+'" data-gel-ans="'+i+'_'+qi+'" value="'+oi+'"'+(Number(q.a)===oi?' checked':'')+'/><span class="gel-lbl">'+String.fromCharCode(65+oi)+'</span><input type="text" data-gel-opt="'+i+'_'+qi+'_'+oi+'" value="'+esc(o)+'" placeholder="Opsi '+String.fromCharCode(65+oi)+'"/></div>';}).join('')+'</div>'
+        +'<div class="gel-row" style="margin-top:6px"><button type="button" class="gel-btn sm" data-gel-oadd="'+i+'_'+qi+'">+ Opsi</button><span class="gel-note" style="margin:0">Tandai jawaban BENAR dengan tombol radio di sebelah opsi.</span></div></div>';
     }).join('');
-    return '<div class="gel-mod"><div class="gel-mod-h"><b>Modul '+(i+1)+(m.title?' &#8212; '+esc(m.title):'')+'</b><button type="button" class="gel-btn sm dgr" data-gel-del="'+i+'">Hapus modul</button></div>'
+    return '<div class="gel-modcard" id="gelMod'+i+'"><div class="gel-modcard-h"><span class="gel-mnum2">'+pad2(i+1)+'</span><b>Modul '+(i+1)+(m.title?' — '+esc(m.title):'')+'</b><button type="button" class="gel-btn sm dgr" data-gel-del="'+i+'">Hapus modul</button></div>'
       +'<div class="gel-grid">'
       +'<label class="gel-field"><span>Judul modul</span><input data-gel-title="'+i+'" value="'+esc(m.title)+'" placeholder="contoh: Sistem Tata Surya"/></label>'
       +'<label class="gel-field"><span>Untuk kelas (opsional)</span><input data-gel-kelas="'+i+'" value="'+esc(m.kelas||'')+'" placeholder="contoh: VII"/></label>'
       +'<label class="gel-field gel-wide"><span>Deskripsi singkat (tampil di kartu modul)</span><input data-gel-desc="'+i+'" value="'+esc(m.desc||'')+'" placeholder="contoh: Mengenal planet, bintang, dan orbit."/></label>'
-      +'<label class="gel-field gel-wide"><span>Materi (tampil di portal siswa &#8212; boleh beberapa paragraf)</span><textarea data-gel-content="'+i+'" rows="6" placeholder="Tulis materi pelajaran di sini...">'+esc(m.content||'')+'</textarea></label>'
+      +'<label class="gel-field gel-wide"><span>Materi (tampil di portal siswa — boleh beberapa paragraf)</span><textarea data-gel-content="'+i+'" rows="6" placeholder="Tulis materi pelajaran di sini...">'+esc(m.content||'')+'</textarea></label>'
       +'<label class="gel-field gel-wide"><span>Link materi tambahan (Google Drive/Docs, opsional)</span><input data-gel-link="'+i+'" value="'+esc(m.link||'')+'" placeholder="https://..."/></label>'
       +'<label class="gel-field"><span>Nilai minimal lulus</span><input data-gel-pass="'+i+'" inputmode="numeric" value="'+esc(String(m.passScore!=null?m.passScore:(m.pass!=null?m.pass:70)))+'"/></label>'
       +'</div>'
-      +'<div style="margin-top:6px"><div class="gel-lbl">Kuis pilihan ganda</div>'+qs+'</div>'
-      +'<div class="gel-row" style="margin-top:8px"><button type="button" class="gel-btn sm pri" data-gel-qadd="'+i+'">+ Tambah Soal (manual)</button><button type="button" class="gel-btn sm ai" data-gel-qai="'+i+'">&#10024; Buat Soal Otomatis (AI)</button><span class="gel-note" style="margin:0">Soal AI bisa diubah manual; titik jawaban benar bisa digeser.</span></div></div>';
+      +'<div style="margin-top:10px"><div class="gel-row" style="justify-content:space-between"><span class="gel-lbl">Kuis pilihan ganda — '+(m.questions||[]).length+' soal</span><span class="gel-note" style="margin:0">Soal AI bisa diubah manual; jawaban benar bisa digeser.</span></div>'+qs+'</div>'
+      +'<div class="gel-modactions"><button type="button" class="gel-btn sm pri" data-gel-qadd="'+i+'">+ Tambah Soal Manual</button><button type="button" class="gel-btn sm ai" data-gel-qai="'+i+'">&#10024; Buat Soal AI</button></div></div>';
+  }
+  function rerenderMods(focusIdx){
+    guruTab='modul';guruDirty=true;writeDraft();guruRender();
+    if(focusIdx!=null)setTimeout(function(){var el=document.getElementById('gelMod'+focusIdx);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},80);
   }
   function bindModEvents(){
     var c=$('gelGuru');if(!c)return;
@@ -1044,12 +1460,12 @@
     c.querySelectorAll('[data-gel-ans]').forEach(function(el){el.addEventListener('change',function(){guruDirty=true;collectMods();});});
     c.querySelectorAll('[data-gel-qadd],[data-gel-qdel],[data-gel-oadd],[data-gel-del],[data-gel-qai]').forEach(function(el){
       el.addEventListener('click',function(){
-        if(el.hasAttribute('data-gel-del')){var ix=Number(el.getAttribute('data-gel-del'));if(window.confirm('Hapus modul ini beserta seluruh kuisnya?')){guruCfg.modules.splice(ix,1);}}
-        else if(el.hasAttribute('data-gel-qadd')){var mi=Number(el.getAttribute('data-gel-qadd'));guruCfg.modules[mi].questions.push({q:'',opts:['','','',''],a:0});}
-        else if(el.hasAttribute('data-gel-qdel')){var p=el.getAttribute('data-gel-qdel').split('_');guruCfg.modules[Number(p[0])].questions.splice(Number(p[1]),1);}
-        else if(el.hasAttribute('data-gel-oadd')){var p2=el.getAttribute('data-gel-oadd').split('_');var q=guruCfg.modules[Number(p2[0])].questions[Number(p2[1])];if(!Array.isArray(q.opts))q.opts=['','','',''];if(q.opts.length<6)q.opts.push('');}
-        else if(el.hasAttribute('data-gel-qai')){aiQuestionsForModule(Number(el.getAttribute('data-gel-qai')),el);return;}
-        guruDirty=true;writeDraft();guruRender();
+        collectMods();
+        if(el.hasAttribute('data-gel-del')){var ix=Number(el.getAttribute('data-gel-del'));if(window.confirm('Hapus modul ini beserta seluruh kuisnya?')){guruCfg.modules.splice(ix,1);rerenderMods();}}
+        else if(el.hasAttribute('data-gel-qadd')){var mi=Number(el.getAttribute('data-gel-qadd'));guruCfg.modules[mi].questions.push({q:'',opts:['','','',''],a:0});rerenderMods(mi);}
+        else if(el.hasAttribute('data-gel-qdel')){var p=el.getAttribute('data-gel-qdel').split('_');guruCfg.modules[Number(p[0])].questions.splice(Number(p[1]),1);rerenderMods(Number(p[0]));}
+        else if(el.hasAttribute('data-gel-oadd')){var p2=el.getAttribute('data-gel-oadd').split('_');var q=guruCfg.modules[Number(p2[0])].questions[Number(p2[1])];if(!Array.isArray(q.opts))q.opts=['','','',''];if(q.opts.length<6)q.opts.push('');rerenderMods(Number(p2[0]));}
+        else if(el.hasAttribute('data-gel-qai')){openAiModal('questions',Number(el.getAttribute('data-gel-qai')));return;}
       });
     });
   }
@@ -1101,7 +1517,9 @@
   }
   var stuList=[];
   function updateStuCount(){
-    var el=$('gelStuCount');if(el)el.textContent=stuList.length?stuList.length+' siswa siap masuk E-Learning (dari sinkron terakhir).':'Belum ada data siswa tersinkron.';
+    var el=$('gelStuCount');if(!el)return;
+    var autoDob=guruCfg.autoDob!==false;
+    el.textContent=stuList.length?(stuList.length+' siswa siap masuk E-Learning — mode '+(autoDob?'NISN otomatis':'NISN + tanggal lahir')+'.'):'Belum ada data siswa tersinkron.';
   }
   function syncStudents(){
     guruDirty=true;
@@ -1110,13 +1528,15 @@
       stuList=rows;updateStuCount();
       var box=$('gelStuBox');
       if(box){
-        var noData=rows.filter(function(r){return !(r.nisn&&r.nisn.length>=4)||!r.dob;});
+        var autoDob=guruCfg.autoDob!==false;
+        var noData=rows.filter(function(r){return !(r.nisn&&r.nisn.length>=4)||(!autoDob&&!r.dob);});
         box.innerHTML=(rows.length?'<table class="gel-tbl"><thead><tr><th>Nama</th><th>Kelas</th><th>NISN</th><th>Tanggal Lahir</th><th>Status</th></tr></thead><tbody>'
           +rows.map(function(r){
-            var ok=r.nisn&&r.nisn.length>=4&&r.dob;
-            return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.className||'-')+'</td><td>'+esc(r.nisn||'-')+'</td><td>'+esc(r.dob||'-')+'</td><td>'+(ok?'<span class="gel-chip on">Bisa masuk</span>':'<span class="gel-chip off">NISN/tgl lahir kosong</span>')+'</td></tr>';
+            var okNisn=!!(r.nisn&&r.nisn.length>=4);
+            var ok=okNisn&&(autoDob||!!r.dob);
+            return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.className||'-')+'</td><td>'+esc(r.nisn||'-')+'</td><td>'+esc(r.dob||'-')+'</td><td>'+(ok?'<span class="gel-chip on">Bisa masuk'+(autoDob?' (NISN)':'')+'</span>':'<span class="gel-chip off">'+(okNisn?'Tanggal lahir kosong':'NISN kosong')+'</span>')+'</td></tr>';
           }).join('')+'</tbody></table>'
-          +(noData.length?'<div class="gel-msg err" style="margin-top:8px">'+noData.length+' siswa belum punya NISN/tanggal lahir lengkap &#8212; lengkapi di menu Data Siswa agar bisa masuk E-Learning.</div>':'')
+          +(noData.length?'<div class="gel-msg err" style="margin-top:8px">'+noData.length+' siswa belum '+(autoDob?'memiliki NISN':'memiliki NISN/tanggal lahir lengkap')+' &#8212; lengkapi di menu Data Siswa agar bisa masuk E-Learning.</div>':'')
           :'<div class="gel-note">Belum ada siswa pada Data Siswa aplikasi.</div>');
       }
       toast(rows.length+' siswa dimuat. Klik "Simpan E-Learning ke Server" agar siswa bisa masuk.','ok');
@@ -1221,55 +1641,80 @@
       return {q:q,opts:opts,a:aN};
     });
   }
-  function aiQuestionsForModule(mi,btn){
+  function closeAiModal(){
+    var b=$('gelAiBackdrop');if(b)b.remove();
+  }
+  function openAiModal(mode,mi){
     collectMods();
-    var m=guruCfg.modules[mi];if(!m)return;
-    guruDirty=true;
-    var src=trim(m.content)||trim(m.desc)||trim(m.title);
-    if(!src){toast('Isi materi/judul modul dulu, lalu klik Buat Soal Otomatis (AI).','err');return;}
-    var old=btn?btn.textContent:'';
-    if(btn){btn.disabled=true;btn.textContent='Membuat soal AI...';}
-    var prompt='Kamu guru profesional. Buat '+AI_N+' soal kuis pilihan ganda BERBAHASA INDONESIA untuk pelajar dari MATERI berikut.\n'
-      +'Aturan: tiap soal punya 4 opsi berbeda (A-D), TEPAT SATU jawaban benar, distraktor masuk akal, tingkat kesulitan sedang, sesuai materi.\n'
-      +'Balas HANYA array JSON valid TANPA teks lain, format persis:\n[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]\n"a" = indeks opsi jawaban benar (0-3).\n\nMATERI:\n'+src.slice(0,6000);
-    puterChat(prompt).then(function(txt){
-      var qs=aiCleanQuestions(extractJson(txt,'[',']'));
-      m.questions=(Array.isArray(m.questions)?m.questions:[]).concat(qs);
-      writeDraft();guruRender();
-      toast(qs.length+' soal AI ditambahkan. Periksa dan ubah langsung bila perlu — penanda jawaban benar bisa digeser.','ok');
-    }).catch(function(e){
-      if(btn){btn.disabled=false;btn.textContent=old;}
-      toast(e.message,'err');
-    });
+    var m=null,topic='',title='';
+    if(mode==='questions'){
+      m=guruCfg.modules[mi];if(!m)return;
+      topic=trim(m.content)||trim(m.desc)||trim(m.title);
+      title='Buat Soal AI untuk Modul '+(mi+1);
+    }else{
+      topic=trim(($('gelAiTopic')&&$('gelAiTopic').value)||'');
+      title='Buat Modul + Kuis Otomatis';
+    }
+    closeAiModal();
+    var bd=document.createElement('div');bd.id='gelAiBackdrop';bd.className='gel-modal-backdrop';
+    bd.innerHTML='<div class="gel-modal" role="dialog" aria-modal="true"><h3>'+esc(title)+'</h3><div class="gel-note">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Hasil AI bisa diubah manual setelah dibuat.</div>'
+      +'<label class="gel-field"><span>Topik / materi (panduan AI)</span><textarea id="gelAiModalTopic" rows="3" placeholder="contoh: Sistem Tata Surya — planet, bintang, dan orbit">'+esc(topic)+'</textarea></label>'
+      +'<div class="gel-grid"><label class="gel-field"><span>Jumlah soal</span><select id="gelAiModalCount"><option value="5">5 soal</option><option value="3">3 soal</option><option value="10">10 soal</option></select></label><label class="gel-field"><span>Tingkat</span><select id="gelAiModalLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select></label></div>'
+      +'<div id="gelAiModalState"></div><div class="gel-modal-actions"><button type="button" class="gel-btn" id="gelAiModalCancel">Batal</button><button type="button" class="gel-btn ai" id="gelAiModalRun">&#10024; Buat Sekarang</button></div></div>';
+    document.body.appendChild(bd);
+    $('gelAiModalCancel').onclick=closeAiModal;
+    bd.addEventListener('click',function(e){if(e.target===bd)closeAiModal();});
+    $('gelAiModalRun').onclick=function(){
+      var t=trim(($('gelAiModalTopic')&&$('gelAiModalTopic').value)||'');
+      if(!t){$('gelAiModalState').innerHTML='<div class="gel-msg err">Isi topik atau materi terlebih dahulu.</div>';return;}
+      var count=parseInt(($('gelAiModalCount')&&$('gelAiModalCount').value)||'5',10)||5;
+      var level=trim(($('gelAiModalLevel')&&$('gelAiModalLevel').value)||'');
+      runAiGeneration(mode,mi,t,count,level,this);
+    };
+    setTimeout(function(){var t=$('gelAiModalTopic');if(t)t.focus();},60);
   }
-  function aiNewModule(){
-    var inp=$('gelAiTopic');
-    var topic=trim(inp&&inp.value||'');
-    if(!topic){toast('Tulis topik modul di kotak biru dulu (contoh: Sistem Tata Surya), lalu klik tombol AI.','err');if(inp)inp.focus();return;}
-    guruDirty=true;
-    var btn=$('gelModAi'),old=btn?btn.textContent:'';
-    if(btn){btn.disabled=true;btn.textContent='Membuat modul AI...';}
-    var prompt='Kamu guru profesional Indonesia. Buat SATU modul belajar mandiri untuk pelajar dengan topik: "'+topic.slice(0,120)+'".\n'
-      +'Balas HANYA JSON valid TANPA teks lain, format persis:\n{"title":"judul singkat","desc":"deskripsi satu kalimat","content":"materi 3-5 paragraf pendek, pisahkan paragraf dengan \\n\\n","questions":[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]}\n'
-      +'Isi "questions" dengan '+AI_N+' soal pilihan ganda berbahasa Indonesia yang sesuai materi; "a" = indeks jawaban benar (0-3).';
-    puterChat(prompt).then(function(txt){
-      var obj=extractJson(txt,'{','}');
-      var qs=aiCleanQuestions(Array.isArray(obj.questions)?obj.questions:(Array.isArray(obj.soal)?obj.soal:[]));
-      guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:trim(obj.title)||topic,kelas:'',desc:trim(obj.desc||''),content:trim(obj.content||obj.materi||''),link:'',passScore:70,questions:qs});
-      if(inp)inp.value='';
-      writeDraft();guruRender();
-      toast('Modul "'+(trim(obj.title)||topic)+'" dibuat AI: materi + '+qs.length+' soal. Periksa lalu klik Simpan E-Learning ke Server.','ok');
-    }).catch(function(e){
-      if(btn){btn.disabled=false;btn.textContent=old;}
-      toast(e.message,'err');
-    });
+  function runAiGeneration(mode,mi,topic,count,level,btn){
+    var state=$('gelAiModalState');if(state)state.innerHTML='<div class="gel-ai-state">AI sedang menyusun '+(mode==='module'?'modul, materi, dan ':'')+'soal... biarkan jendela ini terbuka.</div>';
+    if(btn){btn.disabled=true;btn.textContent='Membuat...';}
+    var lvl=level?' Tingkat '+level+'.':'';
+    if(mode==='module'){
+      var prompt='Kamu guru profesional Indonesia.'+lvl+' Buat SATU modul belajar mandiri untuk pelajar dengan topik: "'+topic.slice(0,160)+'".\n'
+        +'Balas HANYA JSON valid TANPA teks lain, format persis:\n{"title":"judul singkat","desc":"deskripsi satu kalimat","content":"materi 3-5 paragraf pendek, pisahkan paragraf dengan \\n\\n","questions":[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]}\n'
+        +'Isi "questions" dengan '+count+' soal pilihan ganda berbahasa Indonesia yang sesuai materi; "a" = indeks jawaban benar (0-3).';
+      puterChat(prompt).then(function(txt){
+        var obj=extractJson(txt,'{','}');
+        var qs=aiCleanQuestions(Array.isArray(obj.questions)?obj.questions:(Array.isArray(obj.soal)?obj.soal:[]));
+        guruCfg.modules.push({id:'mod'+(guruCfg.modules.length+1)+'-'+Date.now().toString(36),title:trim(obj.title)||topic,kelas:level||'',desc:trim(obj.desc||''),content:trim(obj.content||obj.materi||''),link:'',passScore:70,questions:qs});
+        if($('gelAiTopic'))$('gelAiTopic').value='';
+        guruTab='modul';guruDirty=true;writeDraft();closeAiModal();guruRender();
+        toast('Modul "'+(trim(obj.title)||topic)+'" dibuat AI: materi + '+qs.length+' soal. Periksa lalu klik Simpan E-Learning ke Server.','ok');
+      }).catch(function(e){
+        if(state)state.innerHTML='<div class="gel-msg err">'+esc(e.message)+'</div>';
+        if(btn){btn.disabled=false;btn.textContent='✨ Buat Sekarang';}
+      });
+    }else{
+      var m=guruCfg.modules[mi];if(!m){closeAiModal();return;}
+      var src=trim(m.content)||trim(m.desc)||trim(m.title);
+      if(!src){if(state)state.innerHTML='<div class="gel-msg err">Isi materi modul dulu, atau tulis topik pada kotak di atas.</div>';if(btn){btn.disabled=false;btn.textContent='✨ Buat Sekarang';}return;}
+      var qPrompt='Kamu guru profesional Indonesia.'+lvl+' Buat '+count+' soal kuis pilihan ganda BERBAHASA INDONESIA untuk pelajar dari MATERI berikut.\n'
+        +'Aturan: tiap soal punya 4 opsi berbeda (A-D), TEPAT SATU jawaban benar, distraktor masuk akal, tingkat kesulitan sedang, sesuai materi.\n'
+        +'Balas HANYA array JSON valid TANPA teks lain, format persis:\n[{"q":"pertanyaan","opts":["opsi A","opsi B","opsi C","opsi D"],"a":0}]\n"a" = indeks opsi jawaban benar (0-3).\n\nMATERI:\n'+(topic||src).slice(0,6000);
+      puterChat(qPrompt).then(function(txt){
+        var qs=aiCleanQuestions(extractJson(txt,'[',']'));
+        m.questions=(Array.isArray(m.questions)?m.questions:[]).concat(qs);
+        guruTab='modul';guruDirty=true;writeDraft();closeAiModal();guruRender();
+        toast(qs.length+' soal AI ditambahkan ke modul. Periksa dan ubah bila perlu.','ok');
+      }).catch(function(e){
+        if(state)state.innerHTML='<div class="gel-msg err">'+esc(e.message)+'</div>';
+        if(btn){btn.disabled=false;btn.textContent='✨ Buat Sekarang';}
+      });
+    }
   }
-
-  /* ---- simpan & muat ke server ---- */
   function saveLms(){
     collectMods();
-    var slug=slugify($('gelSlug').value||guruCfg.slug);
-    var school=trim($('gelSchool').value);
+    collectSettings();
+    var slug=slugify($('gelSlug')&&$('gelSlug').value||guruCfg.slug);
+    var school=trim(($('gelSchool')&&$('gelSchool').value)||guruCfg.school);
     if(!slug){$('gelSaveMsg').textContent='';$('gelSaveMsg').className='gel-note';toast('Isi kode sekolah dulu (kolom Pengaturan).','err');return;}
     if(!school){toast('Isi nama sekolah dulu (kolom Pengaturan).','err');return;}
     guruCfg.slug=slug;guruCfg.school=school;writeDraft();
@@ -1288,7 +1733,7 @@
           return new Promise(function(resolve,reject){imageToLogoUrl(src,function(data){if(data)resolve(data);else reject(new Error('Gagal membaca gambar profil. Periksa akses gambar lalu simpan ulang.'));});});
         }
         return Promise.all([asset(p.principal_sign),asset(p.principal_stamp)]).then(function(img){
-          return apiPost('/save',{certProfile:{name:p.principal||'',nik:p.principal_nip||'',sign:img[0],stamp:img[1]},slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,modules:guruCfg.modules,students:stuList},token);
+          return apiPost('/save',{certProfile:{name:p.principal||'',nik:p.principal_nip||'',sign:img[0],stamp:img[1]},slug:slug,enabled:guruCfg.enabled?'1':'0',school:school,intro:guruCfg.intro,logo:guruCfg.logo,autoDob:guruCfg.autoDob?'1':'0',modules:guruCfg.modules,students:stuList},token);
         });
       });
     }).then(function(j){
@@ -1296,7 +1741,7 @@
       guruDirty=false;
       guruLogoSaved=true;logoStateRender();
       btn.disabled=false;btn.textContent='Simpan E-Learning ke Server';
-      toast('E-Learning tersimpan: '+j.modules+' modul, '+j.students+' siswa. '+(guruCfg.enabled?'Siswa sudah bisa masuk lewat tautan.':'Status masih NONAKTIF.'),'ok');
+      toast('E-Learning tersimpan: '+j.modules+' modul, '+j.students+' siswa — mode '+(guruCfg.autoDob?'NISN otomatis':'NISN + tanggal lahir')+'. '+(guruCfg.enabled?'Siswa sudah bisa masuk lewat tautan.':'Status masih NONAKTIF.'),'ok');
       loadConfig();
     }).catch(function(e){
       btn.disabled=false;btn.textContent='Simpan E-Learning ke Server';
@@ -1316,7 +1761,7 @@
         if(!guruDirty){
           /* belum ada editan lokal -> terima data server akun ini apa adanya,
              lalu jadikan draft lokal agar render ulang tidak menimpa balik */
-          guruCfg={enabled:!!j.enabled,school:j.school||guruCfg.school,slug:j.slug||guruCfg.slug,intro:j.intro||'',logo:(trim(j.logo)||guruCfg.logo||''),modules:Array.isArray(j.modules)?j.modules:[]};
+          guruCfg={enabled:!!j.enabled,school:j.school||guruCfg.school,slug:j.slug||guruCfg.slug,intro:j.intro||'',logo:(trim(j.logo)||guruCfg.logo||''),autoDob:j.autoDob!==false,modules:Array.isArray(j.modules)?j.modules:[]};
           stuList=Array.isArray(j.students)?j.students:stuList;
           writeDraft();
         }else{
