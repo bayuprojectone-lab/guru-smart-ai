@@ -25,7 +25,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261228elui2';
+  var VER='gs20261228elui3';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -364,6 +364,18 @@
     +'.gel-ai-state:before{content:"";width:13px;height:13px;border:2px solid #c4b5fd;border-top-color:#7c3aed;border-radius:50%;animation:gelSpin .8s linear infinite;flex:0 0 auto}'
     +'@media(max-width:900px){.gel-auth-card{grid-template-columns:1fr;max-width:520px;min-height:0}.gel-auth-brand{padding:24px 26px}.gel-auth-brand h1{font-size:23px;margin:12px 0 6px}.gel-auth-feats{display:none}.gel-auth-form{padding:24px 26px}.gel-hero-grid{grid-template-columns:1fr}.gel-ring{justify-self:start}.gel-modgrid{grid-template-columns:1fr}.gel-gtabs{width:100%}.gel-tabbtn{flex:1;text-align:center}}'
     +'@media(max-width:640px){.gel-grid{grid-template-columns:1fr}.gel-stat{grid-template-columns:repeat(2,minmax(0,1fr))}.gel-wrap{padding:12px 10px 50px}.gel-title{font-size:17px}.gel-shell{padding:10px 10px 70px}.gel-appbar{padding:9px 52px 9px 10px;gap:8px;top:6px;border-radius:15px}.gel-brand img{width:38px;height:38px}.gel-brand-name{font-size:12.5px}.gel-brand-sub{font-size:9.5px}.gel-user-txt{display:none}.gel-logout{padding:7px 9px;font-size:10px}.gel-hero{padding:20px 18px;border-radius:18px}.gel-hero h1{font-size:21px}.gel-hero p{font-size:11px}.gel-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.gel-stat-mini{padding:7px 8px}.gel-stat-mini b{font-size:15px}.gel-stat-mini span{font-size:8px}.gel-ring{width:96px;height:96px}.gel-ring-in{width:68px;height:68px}.gel-ring-in b{font-size:20px}.gel-section-head h2{font-size:16px}.gel-mcard-top{height:64px}.gel-mbody{padding:12px 13px}.gel-mbody h3{font-size:14.5px}.gel-mdesc{font-size:11.5px;min-height:32px}.gel-modhero{padding:18px}.gel-modhero h1{font-size:20px}.gel-materi-card,.gel-quiz-card{padding:16px;border-radius:16px}.gel-question{font-size:15px}.gel-optbtn{padding:10px 11px;font-size:12px}.gel-auth-card{margin:10px auto 0;border-radius:20px}.gel-auth-form{padding:20px 18px}.gel-auth-brand{padding:20px 18px}.gel-auth-brand h1{font-size:21px}.gel-auth-head h2{font-size:19px}.gel-result-card{padding:20px 16px}.gel-score-ring{width:130px;height:130px}.gel-guru{padding:2px 0 70px}.gel-ghead{padding:14px}.gel-ghead h1{font-size:18px}.gel-savebar{bottom:4px;padding:10px}.gel-savebar .gel-btn.pri{flex:1;justify-content:center}.gel-modal{padding:16px}.gel-toolbar input[type=text]{min-width:120px}.gel-tabs-bar{width:100%}.gel-tabbtn{flex:1;text-align:center}.gel-appbar>.gel-badge{display:none}}';
+    css += '.gel-guru{font-size:16.5px}'
+      +'.gel-guru p,.gel-guru li,.gel-guru label,.gel-guru input,.gel-guru select,.gel-guru textarea{font-size:16px}'
+      +'.gel-guru .gel-note,.gel-guru .gel-hint,.gel-guru .gel-desc{font-size:15px;line-height:1.65}'
+      +'.gel-guru .gel-btn{font-size:15.5px}'
+      +'.gel-guru .gel-btn.sm{font-size:14.5px}'
+      +'.gel-guru .gel-chip{font-size:13px}'
+      +'.gel-guru .gel-tabbtn{font-size:15.5px}'
+      +'.gel-guru .gel-tbl{font-size:15px}'
+      +'.gel-guru .gel-tbl th{font-size:13.5px}'
+      +'.gel-guru .gel-tbl td{font-size:15px}'
+      +'.gel-guru .gel-mod-h b,.gel-guru .gel-soal b{font-size:16px}'
+      +'.gel-guru .gel-optlabel{font-size:16px;line-height:1.55}';
     var st=document.createElement('style');st.setAttribute('data-gel','1');st.textContent=css;document.head.appendChild(st);
   })();
 
@@ -574,7 +586,7 @@
       if(manual)body.dob=dob;else body.auto='1';
       apiPost('/login',body).then(function(j){
         if(j.__status>=400)fail(j);
-        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
+        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',photo:(j.student&&j.student.photo)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
         siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
@@ -835,7 +847,7 @@
       var el=$('gelCertImg');
       if(el){var msg=document.createElement('div');msg.className='gel-note';msg.textContent='Logo sekolah gagal dimuat \u2014 sertifikat memakai logo GURU SMART AI. Admin perlu menyimpan ulang logo E-Learning.';el.appendChild(msg);}
     }
-    /* Lingkaran medali sertifikat SELALU bergambar logo:
+    /* Logo sertifikat dipertahankan di tengah atas:
        1) logo sekolah dari server; 2) bila gagal dimuat -> logo GURU SMART AI bawaan;
        3) bila sesi lama tidak membawa logo, ambil dulu logo terkini dari server. */
     function tryCertLogo(srcs,schoolFailed){
@@ -1147,14 +1159,31 @@
     var n=qr.size,s=size/n;
     for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(qr.isDark(r,c))x.fillRect(X+c*s,Y+r*s,s+0.35,s+0.35);
   }
-  function paintCert(logo,signImg,stampImg,ready){
+  function paintCert(logo,signImg,stampImg,studentImg,ready){
     var cp=(siswaSesi&&siswaSesi.certProfile)||{};
     if(!ready){
       function loadAsset(src){return new Promise(function(resolve){
         if(!src){resolve(null);return;}var im=new Image();im.crossOrigin='anonymous';
         im.onload=function(){resolve(im);};im.onerror=function(){resolve(null);};im.src=src;
       });}
-      Promise.all([loadAsset(cp.sign),loadAsset(cp.stamp)]).then(function(imgs){paintCert(logo,imgs[0],imgs[1],true);});
+      /* Ambil ulang profil melalui NISN saat sertifikat dibuka. Ini memperbarui
+         sesi lama yang dibuat sebelum foto siswa disinkronkan ke E-Learning. */
+      var refresh=Promise.resolve();
+      if(siswaSesi&&siswaSesi.slug&&siswaSesi.nisn){
+        var loginBody={slug:siswaSesi.slug,nisn:siswaSesi.nisn};
+        if(siswaSesi.auto)loginBody.auto='1';else if(siswaSesi.dob)loginBody.dob=siswaSesi.dob;
+        refresh=apiPost('/login',loginBody).then(function(j){
+          if(j&&j.__status<400&&j.student){
+            siswaSesi.name=j.student.name||siswaSesi.name;
+            siswaSesi.className=j.student.className||siswaSesi.className;
+            siswaSesi.photo=j.student.photo||siswaSesi.photo||'';
+            try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
+          }
+        }).catch(function(){});
+      }
+      refresh.then(function(){
+        return Promise.all([loadAsset(cp.sign),loadAsset(cp.stamp),loadAsset(siswaSesi&&siswaSesi.photo)]);
+      }).then(function(imgs){paintCert(logo,imgs[0],imgs[1],imgs[2],true);});
       return;
     }
     var W=1400,H=990;
@@ -1253,12 +1282,31 @@
     x.fillText(cert.code||'-',184,904);
     x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
     x.fillText('Diterbitkan: '+dateShort(cert.issuedAt),184,924);
-    /* ---- segel emas kanan bawah ---- */
-    certSeal(x,1216,798,52);
-    x.fillStyle='#8a6100';x.font='800 12px Georgia, "Times New Roman", serif';
-    certSpaced(x,'GURU SMART AI',1216,908,3);
-    x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
-    x.fillText('Sistem E-Learning',1216,926);
+    /* ---- foto siswa kanan bawah: diambil dari Data Siswa aplikasi ---- */
+    var photoX=1152,photoY=710,photoW=128,photoH=160;
+    x.save();
+    x.fillStyle='#ffffff';x.fillRect(photoX-7,photoY-7,photoW+14,photoH+14);
+    x.strokeStyle='#d9a520';x.lineWidth=3;x.strokeRect(photoX-7,photoY-7,photoW+14,photoH+14);
+    if(studentImg&&studentImg.width){
+      var pk=Math.max(photoW/studentImg.width,photoH/studentImg.height);
+      var pw=studentImg.width*pk,ph=studentImg.height*pk;
+      x.beginPath();x.rect(photoX,photoY,photoW,photoH);x.clip();
+      x.drawImage(studentImg,photoX+(photoW-pw)/2,photoY+(photoH-ph)/2,pw,ph);
+    }else{
+      x.fillStyle='#f1f5f9';x.fillRect(photoX,photoY,photoW,photoH);
+      x.fillStyle='#64748b';x.font='700 13px Arial, sans-serif';x.textAlign='center';
+      x.fillText('FOTO SISWA',photoX+photoW/2,photoY+photoH/2);
+    }
+    x.restore();
+    /* Nama lengkap siswa ditampilkan tepat di bawah foto asli. */
+    var studentFullName=String((siswaSesi&&siswaSesi.name)||cert.name||'Siswa').trim();
+    x.save();
+    x.textAlign='center';x.fillStyle='#10284a';
+    x.font='800 15px Arial, sans-serif';
+    var nameWidth=x.measureText(studentFullName).width;
+    if(nameWidth>190)x.font='800 '+Math.max(10,Math.floor(15*190/nameWidth))+'px Arial, sans-serif';
+    x.fillText(studentFullName,photoX+photoW/2,photoY+photoH+25,190);
+    x.restore();
     /* footer */
     x.fillStyle='#8fa2b8';x.font='500 12.5px Georgia, "Times New Roman", serif';
     x.fillText('Diterbitkan otomatis melalui E-Learning GURU SMART AI \u2014 guru-smart-ai.web.id',700,948);
@@ -1296,12 +1344,12 @@
     c.innerHTML='<div class="gel-guru" id="gelGuru">'
       +'<div class="gel-ghead"><div><h1>E-Learning / LMS</h1><p>Buat modul materi, kuis, dan soal secara manual atau dengan AI Puter. Siswa masuk cukup dengan NISN — tanggal lahir dibaca otomatis dari data sekolah.</p>'
       +'<div class="gel-note" style="margin-top:5px">Akun: <span class="gel-kbd">'+esc(guruAcctEmail||('akun '+acctSuffix()))+'</span> — data tersimpan terpisah untuk tiap akun guru.</div></div>'
-      +'<div class="gel-row"><span class="gel-chip" style="background:#e8f2ff;color:#1557a5;border:1px solid #b9d5ff">TAMPILAN BARU · ELUI2</span><span class="gel-chip '+(guruCfg.enabled?'on':'off')+'" id="gelChip">'+(guruCfg.enabled?'AKTIF':'NONAKTIF')+'</span><button type="button" class="gel-btn sm" id="gelPreview">Lihat sebagai Siswa</button></div></div>'
+      +'<div class="gel-row"><span class="gel-chip '+(guruCfg.enabled?'on':'off')+'" id="gelChip">'+(guruCfg.enabled?'AKTIF':'NONAKTIF')+'</span><button type="button" class="gel-btn sm" id="gelPreview">Lihat sebagai Siswa</button></div></div>'
 
       +'<div class="gel-gtabs" id="gelGuruTabs"><button type="button" class="gel-tabbtn '+(guruTab==='modul'?'on':'')+'" data-gel-gtab="modul">Modul & Kuis</button><button type="button" class="gel-tabbtn '+(guruTab==='siswa'?'on':'')+'" data-gel-gtab="siswa">Siswa & Hasil</button><button type="button" class="gel-tabbtn '+(guruTab==='atur'?'on':'')+'" data-gel-gtab="atur">Pengaturan</button></div>'
 
       +'<div class="gel-pane" data-gel-pane="modul"'+(guruTab==='modul'?'':' hidden')+'>'
-      +'<div class="gel-toolbar"><input id="gelAiTopic" type="text" placeholder="Topik modul otomatis, contoh: Sistem Tata Surya"/><select id="gelAiCount"><option value="5">5 soal</option><option value="3">3 soal</option><option value="10">10 soal</option></select><select id="gelAiLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select><button type="button" class="gel-btn ai" id="gelModAi">&#10024; Modul + Kuis Otomatis (AI)</button><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul Manual</button></div>'
+      +'<div class="gel-toolbar"><input id="gelAiTopic" type="text" placeholder="Topik modul otomatis, contoh: Sistem Tata Surya"/><select id="gelAiCount"><option value="5" selected>5 soal</option><option value="10">10 soal</option><option value="15">15 soal</option><option value="20">20 soal</option><option value="25">25 soal</option><option value="30">30 soal</option><option value="35">35 soal</option><option value="40">40 soal</option><option value="45">45 soal</option><option value="50">50 soal</option></select><select id="gelAiLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select><button type="button" class="gel-btn ai" id="gelModAi">&#10024; Modul + Kuis Otomatis (AI)</button><button type="button" class="gel-btn pri" id="gelAddMod">+ Tambah Modul Manual</button></div>'
       +'<div class="gel-note" style="margin:-4px 2px 10px">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Semua soal AI tetap bisa diubah manual.</div>'
       +'<div id="gelMods">'+modHtml+'</div>'
       +'</div>'
@@ -1510,7 +1558,7 @@
         var cmap={};classes.forEach(function(cl){cmap[String(cl.id)]=cl.name||cl.class_name||cl.nama_kelas||'';});
         return students.filter(function(x){return x&&trim(x.name||x.nama);}).map(function(x){
           function sv(v){return trim(v);}
-          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:sv(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob)};
+          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:sv(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob),photo:fixStorageUrl(x.photo_url||x.foto_siswa||x.photo||x.photoUrl||x.photo_path||x.image_url||x.foto||x.foto_url||x.avatar_url||x.avatar||x.image||x.picture||x.profile_photo||x.student_photo)};
         });
       });
     });
@@ -1646,22 +1694,26 @@
   }
   function openAiModal(mode,mi){
     collectMods();
-    var m=null,topic='',title='';
+    var m=null,topic='',title='',presetCount=5,presetLevel='';
     if(mode==='questions'){
       m=guruCfg.modules[mi];if(!m)return;
       topic=trim(m.content)||trim(m.desc)||trim(m.title);
       title='Buat Soal AI untuk Modul '+(mi+1);
     }else{
       topic=trim(($('gelAiTopic')&&$('gelAiTopic').value)||'');
+      presetCount=parseInt(($('gelAiCount')&&$('gelAiCount').value)||'5',10)||5;
+      presetLevel=trim(($('gelAiLevel')&&$('gelAiLevel').value)||'');
       title='Buat Modul + Kuis Otomatis';
     }
     closeAiModal();
     var bd=document.createElement('div');bd.id='gelAiBackdrop';bd.className='gel-modal-backdrop';
     bd.innerHTML='<div class="gel-modal" role="dialog" aria-modal="true"><h3>'+esc(title)+'</h3><div class="gel-note">AI memakai Puter AI (gratis). Saat pertama kali dipakai bisa muncul pop-up Puter — pilih <b>Continue as Guest</b>. Hasil AI bisa diubah manual setelah dibuat.</div>'
       +'<label class="gel-field"><span>Topik / materi (panduan AI)</span><textarea id="gelAiModalTopic" rows="3" placeholder="contoh: Sistem Tata Surya — planet, bintang, dan orbit">'+esc(topic)+'</textarea></label>'
-      +'<div class="gel-grid"><label class="gel-field"><span>Jumlah soal</span><select id="gelAiModalCount"><option value="5">5 soal</option><option value="3">3 soal</option><option value="10">10 soal</option></select></label><label class="gel-field"><span>Tingkat</span><select id="gelAiModalLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select></label></div>'
+      +'<div class="gel-grid"><label class="gel-field"><span>Jumlah soal</span><select id="gelAiModalCount"><option value="5" selected>5 soal</option><option value="10">10 soal</option><option value="15">15 soal</option><option value="20">20 soal</option><option value="25">25 soal</option><option value="30">30 soal</option><option value="35">35 soal</option><option value="40">40 soal</option><option value="45">45 soal</option><option value="50">50 soal</option></select></label><label class="gel-field"><span>Tingkat</span><select id="gelAiModalLevel"><option value="">Tingkat umum</option><option value="SD">SD</option><option value="SMP">SMP</option><option value="SMA">SMA</option></select></label></div>'
       +'<div id="gelAiModalState"></div><div class="gel-modal-actions"><button type="button" class="gel-btn" id="gelAiModalCancel">Batal</button><button type="button" class="gel-btn ai" id="gelAiModalRun">&#10024; Buat Sekarang</button></div></div>';
     document.body.appendChild(bd);
+    if($('gelAiModalCount'))$('gelAiModalCount').value=String(presetCount);
+    if($('gelAiModalLevel'))$('gelAiModalLevel').value=presetLevel;
     $('gelAiModalCancel').onclick=closeAiModal;
     bd.addEventListener('click',function(e){if(e.target===bd)closeAiModal();});
     $('gelAiModalRun').onclick=function(){
@@ -1674,6 +1726,7 @@
     setTimeout(function(){var t=$('gelAiModalTopic');if(t)t.focus();},60);
   }
   function runAiGeneration(mode,mi,topic,count,level,btn){
+    count=Math.max(5,Math.min(50,Math.round((Number(count)||5)/5)*5));
     var state=$('gelAiModalState');if(state)state.innerHTML='<div class="gel-ai-state">AI sedang menyusun '+(mode==='module'?'modul, materi, dan ':'')+'soal... biarkan jendela ini terbuka.</div>';
     if(btn){btn.disabled=true;btn.textContent='Membuat...';}
     var lvl=level?' Tingkat '+level+'.':'';
