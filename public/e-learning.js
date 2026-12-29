@@ -25,7 +25,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229cert1';
+  var VER='gs20261229photo1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -766,7 +766,7 @@
       if(manual)body.dob=dob;else body.auto='1';
       apiPost('/login',body).then(function(j){
         if(j.__status>=400)fail(j);
-        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
+        siswaSesi={slug:slug.toLowerCase(),nisn:nisn,dob:manual?dob:'',auto:!manual,name:(j.student&&j.student.name)||'Siswa',className:(j.student&&j.student.className)||'',photo:fixStorageUrl(j.student&&(j.student.photo||j.student.photo_url||j.student.foto_siswa||j.student.foto||j.student.avatar_url||j.student.image_url||j.student.student_photo||j.student.photo_path))||'',school:(j.school||''),logo:j.logo||'',certProfile:j.certProfile||{}};
         try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
         siswaCerts=readCerts(siswaSesi.slug,siswaSesi.nisn);
         toast('Selamat datang, '+siswaSesi.name+'!','ok');
@@ -1339,7 +1339,7 @@
     var n=qr.size,s=size/n;
     for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(qr.isDark(r,c))x.fillRect(X+c*s,Y+r*s,s+0.35,s+0.35);
   }
-  function paintCert(logo,signImg,stampImg,ready){
+  function paintCert(logo,signImg,stampImg,studentImg,ready){
     var who=certWho||(siswaSesi||{});
     var cp=certCp||(siswaSesi&&siswaSesi.certProfile)||{};
     if(!ready){
@@ -1347,7 +1347,27 @@
         if(!src){resolve(null);return;}var im=new Image();im.crossOrigin='anonymous';
         im.onload=function(){resolve(im);};im.onerror=function(){resolve(null);};im.src=src;
       });}
-      Promise.all([loadAsset(cp.sign),loadAsset(cp.stamp)]).then(function(imgs){paintCert(logo,imgs[0],imgs[1],true);});
+      /* Ambil ulang profil melalui NISN saat sertifikat dibuka. Ini memperbarui
+         sesi lama yang dibuat sebelum foto siswa disinkronkan ke E-Learning. */
+      var refresh=Promise.resolve();
+      if(!certWho&&siswaSesi&&siswaSesi.slug&&siswaSesi.nisn){
+        var loginBody={slug:siswaSesi.slug,nisn:siswaSesi.nisn};
+        if(siswaSesi.auto)loginBody.auto='1';else if(siswaSesi.dob)loginBody.dob=siswaSesi.dob;
+        refresh=apiPost('/login',loginBody).then(function(j){
+          if(j&&j.__status<400&&j.student){
+            siswaSesi.name=j.student.name||j.student.nama||siswaSesi.name;
+            siswaSesi.className=j.student.className||j.student.class_name||j.student.kelas||siswaSesi.className;
+            /* Terima semua nama kolom foto yang umum dipakai tabel Data Siswa.
+               Jangan timpa foto sesi lama dengan nilai kosong dari respons API. */
+            var refreshedPhoto=j.student.photo||j.student.photo_url||j.student.foto_siswa||j.student.foto||j.student.avatar_url||j.student.image_url||j.student.student_photo||j.student.photo_path;
+            siswaSesi.photo=fixStorageUrl(refreshedPhoto)||siswaSesi.photo||'';
+            try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
+          }
+        }).catch(function(){});
+      }
+      refresh.then(function(){
+        return Promise.all([loadAsset(cp.sign),loadAsset(cp.stamp),loadAsset(who.photo)]);
+      }).then(function(imgs){paintCert(logo,imgs[0],imgs[1],imgs[2],true);});
       return;
     }
     var W=1400,H=990;
@@ -1446,12 +1466,31 @@
     x.fillText(cert.code||'-',184,904);
     x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
     x.fillText('Diterbitkan: '+dateShort(cert.issuedAt),184,924);
-    /* ---- segel emas kanan bawah ---- */
-    certSeal(x,1216,798,52);
-    x.fillStyle='#8a6100';x.font='800 12px Georgia, "Times New Roman", serif';
-    certSpaced(x,'GURU SMART AI',1216,908,3);
-    x.fillStyle='#5a6f8b';x.font='500 12.5px Georgia, "Times New Roman", serif';
-    x.fillText('Sistem E-Learning',1216,926);
+    /* ---- foto siswa kanan bawah: diambil dari Data Siswa aplikasi ---- */
+    var photoX=1152,photoY=710,photoW=128,photoH=160;
+    x.save();
+    x.fillStyle='#ffffff';x.fillRect(photoX-7,photoY-7,photoW+14,photoH+14);
+    x.strokeStyle='#d9a520';x.lineWidth=3;x.strokeRect(photoX-7,photoY-7,photoW+14,photoH+14);
+    if(studentImg&&studentImg.width){
+      var pk=Math.max(photoW/studentImg.width,photoH/studentImg.height);
+      var pw=studentImg.width*pk,ph=studentImg.height*pk;
+      x.beginPath();x.rect(photoX,photoY,photoW,photoH);x.clip();
+      x.drawImage(studentImg,photoX+(photoW-pw)/2,photoY+(photoH-ph)/2,pw,ph);
+    }else{
+      x.fillStyle='#f1f5f9';x.fillRect(photoX,photoY,photoW,photoH);
+      x.fillStyle='#64748b';x.font='700 13px Arial, sans-serif';x.textAlign='center';
+      x.fillText('FOTO SISWA',photoX+photoW/2,photoY+photoH/2);
+    }
+    x.restore();
+    /* Nama lengkap siswa ditampilkan tepat di bawah foto asli. */
+    var studentFullName=String(who.name||cert.name||'Siswa').trim();
+    x.save();
+    x.textAlign='center';x.fillStyle='#10284a';
+    x.font='800 15px Arial, sans-serif';
+    var nameWidth=x.measureText(studentFullName).width;
+    if(nameWidth>190)x.font='800 '+Math.max(10,Math.floor(15*190/nameWidth))+'px Arial, sans-serif';
+    x.fillText(studentFullName,photoX+photoW/2,photoY+photoH+25,190);
+    x.restore();
     /* footer */
     x.fillStyle='#8fa2b8';x.font='500 12.5px Georgia, "Times New Roman", serif';
     x.fillText('Diterbitkan otomatis melalui E-Learning GURU SMART AI \u2014 guru-smart-ai.web.id',700,948);
@@ -1744,7 +1783,7 @@
         var cmap={};classes.forEach(function(cl){cmap[String(cl.id)]=cl.name||cl.class_name||cl.nama_kelas||'';});
         return students.filter(function(x){return x&&trim(x.name||x.nama);}).map(function(x){
           function sv(v){return trim(v);}
-          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:sv(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob)};
+          return {name:sv(x.name||x.nama),className:sv(cmap[String(x.class_id)]||x.class_name||x.kelas),nisn:sv(x.nisn||x.nis),dob:sv(x.birthdate||x.tanggal_lahir||x.tgl_lahir||x.dob),photo:fixStorageUrl(x.photo_url||x.foto_siswa||x.photo||x.photoUrl||x.photo_path||x.image_url||x.foto||x.foto_url||x.avatar_url||x.avatar||x.image||x.picture||x.profile_photo||x.student_photo)};
         });
       });
     });
@@ -2086,7 +2125,8 @@
     if(!c)return;
     closeCertModal();
     curCert={code:c.code||'',name:c.name||'',moduleTitle:c.module_title||c.moduleTitle||'Modul E-Learning',score:c.score,total:c.total,issuedAt:c.issued_at||c.issuedAt||'',school:c.school||''};
-    certWho={name:c.name||'Siswa',nisn:c.nisn||'',className:c.class_name||''};
+    var stu=null;(stuList||[]).forEach(function(r){if(String(r.nisn||'')===String(c.nisn||''))stu=r;});
+    certWho={name:c.name||'Siswa',nisn:c.nisn||'',className:c.class_name||'',photo:fixStorageUrl(stu&&stu.photo)||''};
     certCp=guruCertProfile||{};
     var bd=document.createElement('div');bd.id='gelCertBackdrop';bd.className='gel-modal-backdrop';
     bd.innerHTML='<div class="gel-modal gel-certmodal"><div class="gel-statmodal-h"><div><div class="gel-eyebrow">SERTIFIKAT SISWA</div><h3>'+esc(c.name||'Siswa')+(c.class_name?' \u2014 Kelas '+esc(c.class_name):'')+'</h3><p>'+esc(c.module_title||'Modul')+' \u00b7 Nilai '+Number(c.score||0)+' \u00b7 Lulus</p></div><button type="button" class="gel-iconbtn" id="gelCertClose" aria-label="Tutup">\u00d7</button></div>'
