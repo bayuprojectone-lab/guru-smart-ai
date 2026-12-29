@@ -27,7 +27,7 @@
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229portal1';
+  var VER='gs20261229portal2';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -888,6 +888,7 @@
   }
   function siswaLoginPaint(slugVal,err){
     var ov=ovInner();
+    gelPortalSplashDone(); /* asuransi: singkirkan splash pemuatan bila masih ada (idempoten) */
     siswaAuto=null;siswaManualDob=false;lookupSeq++;
     var canSlug=/^[a-z0-9-]{3,60}$/i.test(slugVal||'');
     var first=String(slugVal||'S').charAt(0).toUpperCase();
