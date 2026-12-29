@@ -29,15 +29,29 @@
         +'#gelSplash .gsp span{font-size:12px;color:#dbeafe}'
         +'#gelSplash .gspbar{width:150px;height:5px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden;margin:16px auto 0}'
         +'#gelSplash .gspbar i{display:block;height:100%;width:40%;border-radius:99px;background:#fff;animation:gspslide 1.05s ease-in-out infinite}'
+        +'#gelSplash .gspbtn{border:0;border-radius:12px;padding:11px 22px;font-weight:800;background:#fff;color:#0b2a5b;font-size:13px;cursor:pointer;margin-top:6px}'
         +'@keyframes gspslide{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}';
       document.head.appendChild(st);
-      var boot=function(){
-        if(document.getElementById('gelSplash'))return;
-        var d=document.createElement('div');d.id='gelSplash';
-        d.innerHTML='<div class="gsp"><img src="assets/logo-mark.png" alt="Logo" onerror="this.style.display=\'none\'"/><b>Memuat Portal E-Learning\u2026</b><span>Membuka portal siswa kamu</span><div class="gspbar"><i></i></div></div>';
-        (document.body||document.documentElement).appendChild(d);
-      };
-      if(document.body)boot();else document.addEventListener('DOMContentLoaded',boot);
+      /* Splash dipasang LANGSUNG pada <html> SEKARANG — TIDAK menunggu
+         DOMContentLoaded. e-learning.js dimuat defer dan bisa selesai membuka
+         portal SEBELUM DOMContentLoaded; bila splash baru dipasang setelahnya,
+         ia menutupi portal yang sudah terbuka dan tidak pernah disingkirkan
+         (pernah terjadi: "Memuat Portal E-Learning..." menempel selamanya). */
+      var d=document.createElement('div');d.id='gelSplash';
+      d.innerHTML='<div class="gsp"><img src="assets/logo-mark.png" alt="Logo" onerror="this.style.display=\'none\'"/><b>Memuat Portal E-Learning\u2026</b><span>Membuka portal siswa kamu</span><div class="gspbar"><i></i></div></div>';
+      document.documentElement.appendChild(d);
+      /* Pengaman 1: portal sudah terbuka tetapi splash belum disingkirkan
+         (mis. browser masih memakai e-learning.js lama dari cache) —
+         singkirkan splash sendiri setelah 6 detik. */
+      setTimeout(function(){var sp=document.getElementById('gelSplash');if(sp&&document.getElementById('gelOverlay'))sp.remove();},6000);
+      /* Pengaman 2: portal tidak kunjung terbuka (berkas gagal dimuat /
+         koneksi putus) — tampilkan tombol muat ulang, bukan loading selamanya. */
+      setTimeout(function(){
+        var sp=document.getElementById('gelSplash');
+        if(sp&&!document.getElementById('gelOverlay')){
+          sp.innerHTML='<div class="gsp"><b>Portal belum terbuka</b><span>Periksa koneksi internet, lalu muat ulang halaman.</span><button type="button" class="gspbtn" onclick="location.reload()">Muat Ulang</button></div>';
+        }
+      },15000);
     }
   }catch(e){}
 })();
@@ -659,7 +673,7 @@ button{font:inherit}
 <script defer="" src="./school-site-template.js?v=gs20261228apblems1"></script>
 <script defer="" src="./website-sekolah.js?v=gs20261228apblems1"></script>
 <!-- Modul E-Learning / LMS (fitur aplikasi: panel guru + portal siswa NISN+tanggal lahir) -->
-<script defer="" src="./e-learning.js?v=gs20261229portal1"></script>
+<script defer="" src="./e-learning.js?v=gs20261229portal2"></script>
 <!-- Modul Pemberitahuan & Pengumuman (terpisah agar fitur lama tidak diubah) -->
 <script defer="" src="./announcements.js?v=gs20261115game1"></script>
 <!-- Modul Panel Identitas: unggah Logo Sekolah, Stempel & TTD (terpisah agar fitur lama tidak diubah) -->
