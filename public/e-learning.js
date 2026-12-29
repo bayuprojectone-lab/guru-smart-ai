@@ -27,7 +27,7 @@
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229auto1';
+  var VER='gs20261229portal1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -791,6 +791,8 @@
   var quizAnswers=[];      /* jawaban siswa per indeks soal */
   var quizBusy=false;      /* mencegah klik ganda saat menilai */
   var quizAutoT=null;      /* timer auto-lanjut kuis: pilih jawaban -> soal berikutnya otomatis */
+  var PORTAL_ONLY=false;   /* true bila dibuka lewat tautan ?elearning= : portal siswa murni, aplikasi disembunyikan */
+  var PORTAL_SLUG='';      /* kode sekolah dari tautan, dipakai ulang saat siswa keluar ke layar masuk */
   var lookupTimer=null,lookupSeq=0;
 
   /* Draft lokal PER AKUN (kunci memakai id akun login): guru lain yang login di
@@ -833,6 +835,7 @@
       ov=document.createElement('div');ov.id='gelOverlay';ov.className='gel-ov';
       var xb=document.createElement('button');xb.type='button';xb.className='gel-close';xb.setAttribute('aria-label','Tutup E-Learning');xb.title='Tutup E-Learning';xb.innerHTML='&#10005;';
       xb.onclick=function(){closeOverlay();};
+      if(PORTAL_ONLY)xb.style.display='none'; /* tautan siswa: portal layar penuh — tanpa tombol tutup, dashboard aplikasi tidak bisa muncul */
       var inner=document.createElement('div');inner.id='gelInner';
       ov.appendChild(xb);ov.appendChild(inner);
       document.body.appendChild(ov);
@@ -840,7 +843,11 @@
     return ov;
   }
   function ovInner(){ensureOverlay();return $('gelInner');}
+  function gelPortalSplashDone(){var sp=document.getElementById('gelSplash');if(sp)sp.remove();}
   function closeOverlay(){
+    /* Mode portal murni (tautan WA siswa): menutup overlay TIDAK boleh
+       memunculkan dashboard aplikasi — kembali ke layar masuk portal siswa. */
+    if(PORTAL_ONLY){siswaLogout();return;}
     var ov=$('gelOverlay');if(ov)ov.remove();
     curMod=null;curCert=null;certWho=null;certCp=null;
   }
@@ -1066,7 +1073,7 @@
   function siswaLogout(){
     siswaSesi=null;pubInfo=null;curMod=null;curCert=null;certWho=null;certCp=null;siswaAuto=null;siswaManualDob=false;
     try{localStorage.removeItem(LS_SESI);}catch(e){}
-    siswaRenderLogin('');
+    siswaRenderLogin(PORTAL_ONLY?PORTAL_SLUG:''); /* portal murni: layar masuk tetap mengingat sekolah dari tautan */
   }
   function pad2(n){return (Number(n)<10?'0':'')+Number(n);}
   function siswaInitials(name){
@@ -2532,10 +2539,11 @@
     if(mode==='siswa'||!mode){
       try{
         var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');
-        if(s&&s.slug&&s.nisn&&(!presetSlug||String(s.slug)===String(presetSlug).toLowerCase())){siswaSesi=s;siswaCerts=readCerts(s.slug,s.nisn);siswaLoadHome();return;}
+        if(s&&s.slug&&s.nisn&&(!presetSlug||String(s.slug)===String(presetSlug).toLowerCase())){siswaSesi=s;siswaCerts=readCerts(s.slug,s.nisn);siswaLoadHome();gelPortalSplashDone();return;}
       }catch(e){}
       siswaRenderLogin(presetSlug||'');
     }
+    gelPortalSplashDone(); /* portal siap — singkirkan splash pemuatan */
   }
   /* Dari menu aplikasi: admin/guru -> panel kelola; siswa -> portal */
   window.renderELearning=function(){
@@ -2562,8 +2570,12 @@
         if(!slug&&location.hash.indexOf('#elearning=')===0)slug=trim(location.hash.slice(11));
       }catch(e){}
       if(slug&&/^[a-z0-9-]{3,60}$/i.test(slug)){
-        try{localStorage.setItem(LS_SESI,JSON.stringify({slug:slug.toLowerCase()}));}catch(e){}
-        setTimeout(function(){openOverlay('siswa',slug.toLowerCase());},400);
+        /* PORTAL MURNI: siswa datang dari tautan (WhatsApp) — aplikasi utama sudah
+           disembunyikan sejak <head> (skrip awal index.html). Portal siswa tampil
+           sendiri sebagai halaman penuh, dibuka LANGSUNG tanpa jeda. */
+        PORTAL_ONLY=true;PORTAL_SLUG=slug.toLowerCase();
+        try{localStorage.setItem(LS_SESI,JSON.stringify({slug:PORTAL_SLUG}));}catch(e){}
+        openOverlay('siswa',PORTAL_SLUG);
       }
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
