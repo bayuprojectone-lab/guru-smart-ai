@@ -27,7 +27,7 @@
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229nis1';
+  var VER='gs20261229walogo1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -1946,7 +1946,10 @@
     var slug=slugify(guruCfg.slug||'');
     var d=new Date();
     var t=d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate());
-    return 'https://guru-smart-ai.web.id/api/lms/share?slug='+encodeURIComponent(slug)+'&t='+t;
+    /* "app" = alamat aplikasi yang benar-benar dipakai guru, agar halaman pratinjau WhatsApp
+       mengarahkan siswa ke aplikasi (bukan ke alamat Worker yang menjawab JSON). */
+    var app=(location.origin+location.pathname).replace(/\/+$/,'');
+    return 'https://guru-smart-ai.web.id/api/lms/share?slug='+encodeURIComponent(slug)+'&app='+encodeURIComponent(app)+'&t='+t;
   }
   function guruModHtml(m,i){
     var qs=(m.questions||[]).map(function(q,qi){
