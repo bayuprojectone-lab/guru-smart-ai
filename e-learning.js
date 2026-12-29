@@ -27,7 +27,7 @@
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229portal2';
+  var VER='gs20261229dob1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -915,7 +915,7 @@
         :codeInput)
       +'<label class="gel-field"><span>NIS / NISN</span><div class="gel-input-wrap"><span class="gel-input-ico">#</span><input id="gelNisn" inputmode="numeric" autocomplete="off" placeholder="Ketik NIS kamu (angka)"/></div></label>'
       +'<div id="gelLookupBox" class="gel-lookup-box"></div>'
-      +'<label class="gel-field" id="gelDobWrap" style="display:none"><span>Tanggal Lahir</span><input id="gelDob" type="text" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10"/></label>'
+      +'<label class="gel-field" id="gelDobWrap" style="display:none"><span>Tanggal Lahir</span><input id="gelDob" type="text" inputmode="numeric" autocomplete="bday" placeholder="DD/MM/YYYY" maxlength="10"/><small class="gel-note" style="margin-top:4px">Ketik angka saja \u2014 tanda / terisi otomatis. Contoh: 01 01 2012.</small></label>'
       +'<div class="gel-msg err" id="gelErr">'+esc(err||'')+'</div>'
       +'<button type="button" class="gel-btn pri" id="gelLoginBtn">Masuk ke Portal →</button>'
       +'<div class="gel-note" style="text-align:center;margin:9px 0 0">NIS adalah nomor induk siswa. Tanggal lahir tidak perlu diketik lagi.</div>'
@@ -1011,7 +1011,7 @@
       var dob='';
       if(manual){
         dob=normalizeDob(($('gelDob')&&$('gelDob').value)||'');
-        if(!dob){if(e)e.textContent='Isi tanggal lahir dengan format DD/MM/YYYY.';return;}
+        if(!dob){if(e)e.textContent='Tanggal lahir belum lengkap. Ketik 8 angka saja (contoh: 01 01 2012) \u2014 tanda / terisi otomatis.';return;}
       }else if(!siswaAuto||siswaAuto.mode!=='found'){
         if(!skipLookup){lookupStudent(true);return;}
         if(e)e.textContent='NISN belum terverifikasi. Tunggu sebentar lalu coba lagi.';return;
@@ -1037,6 +1037,17 @@
       });
     }
     if($('gelLoginBtn'))$('gelLoginBtn').addEventListener('click',function(){doLogin(false);});
+    /* Tanggal lahir: papan angka HP (inputmode numeric) tidak memiliki tombol
+       "/", sehingga format DD/MM/YYYY tidak bisa diketik. Tanda pemisah kini
+       disisipkan OTOMATIS saat siswa mengetik angka (tempel juga didukung);
+       menekan hapus tetap wajar (sisa "/" ikut terhapus). */
+    var dobIn=$('gelDob');
+    if(dobIn)dobIn.addEventListener('input',function(){
+      var d=this.value.replace(/\D/g,'').slice(0,8),out=d;
+      if(d.length>4)out=d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4);
+      else if(d.length>2)out=d.slice(0,2)+'/'+d.slice(2);
+      if(out!==this.value)this.value=out;
+    });
     if($('gelManualToggle'))$('gelManualToggle').addEventListener('click',function(){
       siswaManualDob=!siswaManualDob;setDobVisible(siswaManualDob);
       this.textContent=siswaManualDob?'Kembali ke mode otomatis (NISN)':'Masuk manual dengan tanggal lahir';
