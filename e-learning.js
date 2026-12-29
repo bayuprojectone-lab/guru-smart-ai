@@ -27,7 +27,7 @@
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
-  var VER='gs20261229walogo1';
+  var VER='gs20261229auto1';
 
   /* ============ util ============ */
   function $(id){return document.getElementById(id);}
@@ -790,6 +790,7 @@
   var quizIdx=0;           /* indeks soal aktif pada pemutar kuis */
   var quizAnswers=[];      /* jawaban siswa per indeks soal */
   var quizBusy=false;      /* mencegah klik ganda saat menilai */
+  var quizAutoT=null;      /* timer auto-lanjut kuis: pilih jawaban -> soal berikutnya otomatis */
   var lookupTimer=null,lookupSeq=0;
 
   /* Draft lokal PER AKUN (kunci memakai id akun login): guru lain yang login di
@@ -1180,11 +1181,13 @@
       +'<div class="gel-qcard"><h2 class="gel-question">'+esc(q.q)+'</h2>'
       +'<div class="gel-options">'+optsHtml+'</div></div>'
       +'<div class="gel-legend"><span><i class="gel-dotbtn on"></i>Soal ini</span><span><i class="gel-dotbtn done"></i>Terjawab</span><span><i class="gel-dotbtn"></i>Belum dijawab ('+kosong+')</span></div>'
+      +'<div class="gel-note" style="text-align:center;margin:10px 0 0">Pilih jawaban \u2014 soal berikutnya terbuka otomatis.</div>'
       +'<div class="gel-quiz-nav"><button type="button" class="gel-btn" id="gelQuizPrev" '+(idx===0?'disabled style="opacity:.45"':'')+'>← Sebelumnya</button><div class="gel-dots">'+navBtns+'</div>'
       +(idx<qs.length-1?'<button type="button" class="gel-btn pri" id="gelQuizNext">Selanjutnya →</button>':'<button type="button" class="gel-btn pri gel-submit" id="gelQuizSubmit">'+(quizBusy?'Menilai...':'Kumpulkan Jawaban ✓')+'</button>')
       +'</div><div class="gel-msg err" id="gelQuizErr"></div></div>';
   }
   function siswaRenderModule(){
+    if(quizAutoT){clearTimeout(quizAutoT);quizAutoT=null;} /* navigasi manual / ganti tab membatalkan auto-lanjut yang tertunda */
     var ov=ovInner();
     var m=curMod;
     if(!m){siswaLoadHome();return;}
@@ -1204,9 +1207,32 @@
     ov.querySelectorAll('[data-gel-opt]').forEach(function(b){b.addEventListener('click',function(){
       if(quizBusy)return;
       var p=b.getAttribute('data-gel-opt').split('_');
-      quizAnswers[Number(p[0])]=Number(p[1]);
-      siswaRenderModule();
+      var qIdx=Number(p[0]);
+      quizAnswers[qIdx]=Number(p[1]);
+      siswaRenderModule(); /* render ulang juga membatalkan timer auto-lanjut yang lama */
       setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);
+      /* AUTO-LANJUT: begitu jawaban dipilih, soal berikutnya terbuka OTOMATIS
+         tanpa menekan "Selanjutnya". Pada soal terakhir, bila SEMUA soal sudah
+         terjawab, jawaban dikumpulkan otomatis. Mengganti pilihan pada soal yang
+         sama membatalkan dan menjadwalkan ulang timer (salah klik masih bisa
+         diperbaiki sebelum berpindah). Tombol Selanjutnya/Sebelumnya tetap ada
+         untuk berpindah manual kapan saja. */
+      var tot=((curMod&&curMod.questions)||[]).length;
+      if(qIdx<tot-1){
+        quizAutoT=setTimeout(function(){
+          quizAutoT=null;
+          if(quizBusy||!curMod)return;
+          if(qIdx!==quizIdx||quizIdx>=tot-1)return;
+          quizIdx++;siswaRenderModule();
+          setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);
+        },450);
+      }else if(qIdx===tot-1){
+        var answered=0;for(var ai=0;ai<tot;ai++)if(quizAnswers[ai]!=null&&quizAnswers[ai]>=0)answered++;
+        if(answered===tot){
+          var sb=$('gelQuizSubmit');if(sb){sb.disabled=true;sb.textContent='Mengumpulkan otomatis...';}
+          quizAutoT=setTimeout(function(){quizAutoT=null;if(!quizBusy&&curMod)siswaSubmitQuiz();},900);
+        }
+      }
     });});
     var prev=$('gelQuizPrev');if(prev)prev.onclick=function(){if(quizIdx>0){quizIdx--;siswaRenderModule();setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);}};
     var next=$('gelQuizNext');if(next)next.onclick=function(){if(quizIdx<total-1){quizIdx++;siswaRenderModule();setTimeout(function(){var card=document.querySelector('.gel-quiz-card');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});},20);}};
@@ -1825,7 +1851,7 @@
       +'<div class="gel-field"><span>Mode masuk siswa</span><select id="gelAutoDob"><option value="1"'+(autoDob?' selected':'')+'>NISN otomatis — tanggal lahir dibaca server</option><option value="0"'+(!autoDob?' selected':'')+'>NISN + tanggal lahir manual</option></select><div class="gel-note" style="margin-top:5px">'+(autoDob?'Siswa cukup mengetik NISN; tanggal lahir tidak ditampilkan di browser.':'Siswa wajib memasukkan NISN dan tanggal lahir.')+'</div></div>'
       +'</div><div class="gel-setnote">Mode otomatis membuat NISN menjadi kunci masuk. Bagikan NISN hanya kepada siswa yang berhak.</div></div></div>'
       +'<div class="gel-setcard c3"><div class="gel-setcard-h"><span class="gel-seticon">03</span><div><b>Logo Sertifikat</b><span>Logo sekolah pada sertifikat siswa</span></div></div><div class="gel-setbody"><div class="gel-row">'+(guruCfg.logo?'<img src="'+esc(guruCfg.logo)+'" alt="logo" style="width:46px;height:46px;object-fit:contain;border:1px solid #dbe6f4;border-radius:10px;background:#fff"/>':'')+'<label class="gel-filebtn">Pilih Logo<input type="file" id="gelLogoFile" accept="image/*"/></label><button type="button" class="gel-btn sm" id="gelLogoKop">Ambil dari Kop Surat</button>'+(guruCfg.logo?'<button type="button" class="gel-btn sm dgr" id="gelLogoDel">Hapus</button>':'')+'</div><div class="gel-note" id="gelLogoState" style="margin-top:6px"></div></div></div>'
-      +'<div class="gel-setcard c4"><div class="gel-setcard-h"><span class="gel-seticon">04</span><div><b>Tautan &amp; Bagikan</b><span>Pratinjau WhatsApp profesional</span></div></div><div class="gel-setbody"><div class="gel-sharebox"><span class="gel-kbd" id="gelShareLink">'+esc(shareUrl())+'</span><div class="gel-row"><button type="button" class="gel-btn sm" id="gelCopyLink">Salin Tautan</button><button type="button" class="gel-btn sm grn" id="gelWaLink">Bagikan WhatsApp</button></div></div><div class="gel-note" style="margin-top:8px">Tautan WhatsApp memakai pratinjau gambar premium dan deskripsi sekolah.</div></div></div>'
+      +'<div class="gel-setcard c4"><div class="gel-setcard-h"><span class="gel-seticon">04</span><div><b>Tautan &amp; Bagikan</b><span>Pratinjau WhatsApp profesional</span></div></div><div class="gel-setbody"><div class="gel-sharebox"><span class="gel-kbd" id="gelShareLink">'+esc(shareUrl())+'</span><div class="gel-row"><button type="button" class="gel-btn sm" id="gelCopyLink">Salin Tautan</button><button type="button" class="gel-btn sm grn" id="gelWaLink">Bagikan WhatsApp</button></div></div><div class="gel-note" style="margin-top:8px">Tautan WhatsApp langsung membuka portal siswa di aplikasi \u2014 tanpa halaman perantara.</div></div></div>'
       +'<div class="gel-setcard c5"><div class="gel-setcard-h"><span class="gel-seticon">05</span><div><b>Keamanan</b><span>Privasi dan akses siswa</span></div></div><div class="gel-setbody"><div class="gel-setnote">Mode otomatis membuat NISN menjadi kunci masuk. Bagikan NISN hanya kepada siswa yang berhak, dan jangan menempel daftar NISN di tempat publik. Tanggal lahir lengkap tidak dikirim ke browser siswa.</div></div></div>'
       +'</div>'
       +'<div class="gel-setactions"><button type="button" class="gel-btn pri" id="gelSaveSettings">Simpan Pengaturan</button><span class="gel-note">Pengaturan juga ikut tersimpan saat klik <b>Simpan E-Learning ke Server</b>.</span></div>'
@@ -1943,13 +1969,15 @@
     return base+'?elearning='+encodeURIComponent(guruCfg.slug||'');
   }
   function waShareUrl(){
+    /* Tautan WhatsApp kini LANGSUNG membuka portal siswa di aplikasi - tanpa
+       halaman perantara: klik tautan -> aplikasi terbuka -> portal siswa (layar
+       masuk NIS) tampil otomatis lewat parameter ?elearning=. Kartu pratinjau
+       obrolan WA diambil dari meta og: pada index.html aplikasi. Tautan lama ke
+       halaman pratinjau Worker tetap berfungsi dan kini juga mengalihkan
+       seketika (redirect di <head>, tanpa jeda 900ms). */
     var slug=slugify(guruCfg.slug||'');
-    var d=new Date();
-    var t=d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate());
-    /* "app" = alamat aplikasi yang benar-benar dipakai guru, agar halaman pratinjau WhatsApp
-       mengarahkan siswa ke aplikasi (bukan ke alamat Worker yang menjawab JSON). */
-    var app=(location.origin+location.pathname).replace(/\/+$/,'');
-    return 'https://guru-smart-ai.web.id/api/lms/share?slug='+encodeURIComponent(slug)+'&app='+encodeURIComponent(app)+'&t='+t;
+    var base=location.origin+location.pathname;
+    return base+'?elearning='+encodeURIComponent(slug);
   }
   function guruModHtml(m,i){
     var qs=(m.questions||[]).map(function(q,qi){
