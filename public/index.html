@@ -10,6 +10,38 @@
 <link href="assets/logo-mark.png" rel="apple-touch-icon"/>
 <link as="image" href="assets/hexagon-tile.jpg" rel="preload"/>
 <title>GURU SMART - Sistem Manajemen Sekolah</title>
+<script>
+/* Tautan ?elearning= (dibagikan guru lewat WhatsApp): MODE PORTAL SISWA MURNI.
+   Aplikasi utama disembunyikan SEKETIKA — sebelum halaman sempat tampil —
+   lalu portal siswa dimuat langsung; siswa tidak pernah melihat dashboard
+   aplikasi. Tanpa parameter ini, aplikasi terbuka normal seperti biasa. */
+(function(){
+  try{
+    var s=(new URLSearchParams(location.search||'').get('elearning')||'').trim();
+    if(!s&&String(location.hash||'').indexOf('#elearning=')===0)s=String(location.hash).slice(11).trim();
+    if(s&&/^[a-z0-9-]{3,60}$/i.test(s)){
+      var st=document.createElement('style');st.id='gelPortalOnlyCss';
+      st.textContent='body>*:not(#gelOverlay):not(#gelSplash):not(.gel-status){display:none!important}'
+        +'#gelSplash{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:linear-gradient(135deg,#0b2a5b,#1d4ed8 45%,#7c3aed 75%,#db2777);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#fff}'
+        +'#gelSplash .gsp{text-align:center;padding:26px}'
+        +'#gelSplash .gsp img{width:66px;height:66px;object-fit:contain;background:#fff;border-radius:18px;padding:8px;box-shadow:0 14px 34px -12px rgba(0,0,0,.5);margin-bottom:16px}'
+        +'#gelSplash .gsp b{display:block;font-size:17px;margin-bottom:6px}'
+        +'#gelSplash .gsp span{font-size:12px;color:#dbeafe}'
+        +'#gelSplash .gspbar{width:150px;height:5px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden;margin:16px auto 0}'
+        +'#gelSplash .gspbar i{display:block;height:100%;width:40%;border-radius:99px;background:#fff;animation:gspslide 1.05s ease-in-out infinite}'
+        +'@keyframes gspslide{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}';
+      document.head.appendChild(st);
+      var boot=function(){
+        if(document.getElementById('gelSplash'))return;
+        var d=document.createElement('div');d.id='gelSplash';
+        d.innerHTML='<div class="gsp"><img src="assets/logo-mark.png" alt="Logo" onerror="this.style.display=\'none\'"/><b>Memuat Portal E-Learning\u2026</b><span>Membuka portal siswa kamu</span><div class="gspbar"><i></i></div></div>';
+        (document.body||document.documentElement).appendChild(d);
+      };
+      if(document.body)boot();else document.addEventListener('DOMContentLoaded',boot);
+    }
+  }catch(e){}
+})();
+</script>
 <meta property="og:title" content="E-Learning Siswa — GURU SMART AI"/>
 <meta property="og:description" content="Masuk dengan NISN, belajar materi, kerjakan kuis, dan raih sertifikat E-Learning sekolah."/>
 <meta property="og:image" content="https://guru-smart-ai.web.id/assets/elearning-share.jpg"/>
@@ -627,7 +659,7 @@ button{font:inherit}
 <script defer="" src="./school-site-template.js?v=gs20261228apblems1"></script>
 <script defer="" src="./website-sekolah.js?v=gs20261228apblems1"></script>
 <!-- Modul E-Learning / LMS (fitur aplikasi: panel guru + portal siswa NISN+tanggal lahir) -->
-<script defer="" src="./e-learning.js?v=gs20261229auto1"></script>
+<script defer="" src="./e-learning.js?v=gs20261229portal1"></script>
 <!-- Modul Pemberitahuan & Pengumuman (terpisah agar fitur lama tidak diubah) -->
 <script defer="" src="./announcements.js?v=gs20261115game1"></script>
 <!-- Modul Panel Identitas: unggah Logo Sekolah, Stempel & TTD (terpisah agar fitur lama tidak diubah) -->
