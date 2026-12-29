@@ -70,29 +70,22 @@
 <meta name="twitter:description" content="Masuk dengan NISN, belajar materi, kerjakan kuis, dan raih sertifikat E-Learning sekolah."/>
 <meta name="twitter:image" content="https://guru-smart-ai.web.id/assets/elearning-share.jpg"/>
 <!-- ==================== AKSELERASI LOADING: PRECONNECT CDN (koneksi disiapkan seketika) ==================== -->
+<link href="https://cdn.tailwindcss.com" rel="preconnect"/>
 <link href="https://cdn.jsdelivr.net" rel="preconnect"/>
 <link href="https://cdnjs.cloudflare.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://js.puter.com" rel="preconnect"/>
 <link crossorigin="" href="https://urslwiueyqhoykjhxmqq.supabase.co" rel="preconnect"/>
+<link href="https://z-cdn-media.chatglm.cn" rel="preconnect"/>
 <!-- ==================== AKHIR PRECONNECT ==================== -->
-<!-- ==================== KILAT v2: TAILWIND STATIS + PUSTAKA PARALEL ====================
-     Penyebab utama loading lama DIHAPUS: cdn.tailwindcss.com (Play CDN) meng-unduh
-     ~110KB lalu MENYUSUN SELURUH CSS DI BROWSER pengunjung setiap kali halaman
-     dibuka. Kini CSS Tailwind final sudah disusun di muka sebagai berkas statis
-     (tailwind-static.css, 13KB gzip) dan seluruh kelas yang dipakai aplikasi sudah
-     terverifikasi tercakup. Supabase dimuat sejak awal secara paralel; pustaka
-     lain tetap dimuat di latar oleh app.js. ==================== -->
-<link as="style" href="./tailwind-static.css?v=gs20261230tw" rel="preload"/>
-<link href="./tailwind-static.css?v=gs20261230tw" media="print" onload="this.media='all'" rel="stylesheet"/>
-<noscript><link href="./tailwind-static.css?v=gs20261230tw" rel="stylesheet"/></noscript>
-<script defer="" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<!-- ==================== AKHIR KILAT v2 ==================== -->
+<!-- ==================== KILAT v1: PANaskan CDN di cache (tanpa memblokir render) ==================== -->
+<link as="script" fetchpriority="high" href="https://cdn.tailwindcss.com" rel="preload"/>
+<!-- ==================== AKHIR PANaskan CDN ==================== -->
 
 
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" media="print" onload="this.media='all'" rel="stylesheet"/>
-<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/></noscript>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;display=swap" media="print" onload="this.media='all'" rel="stylesheet"/>
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/></noscript>
 
 
 <!-- ==================== KILAT v1: style.css DIMUAT NON-BLOCKING (halaman depan tidak menunggu 244KB CSS) ==================== -->
@@ -496,7 +489,7 @@ button{font:inherit}
 <div class="hidden min-h-[100dvh] flex flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700" id="authScreen">
 <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8 w-full max-w-md fade-in">
 <div class="text-center mb-8">
-<img alt="GURU SMART" class="w-32 h-32 rounded-xl mx-auto mb-4 object-cover bg-slate-200" onerror="imgFallback(this)" src="assets/brand-avatar.png"/>
+<img alt="GURU SMART" class="w-32 h-32 rounded-xl mx-auto mb-4 object-cover bg-slate-200" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe"/>
 <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">GURU SMART</h1>
 <p class="text-slate-500 dark:text-slate-400 mt-2 text-sm">Sistem Manajemen Sekolah Berbasis Cloud</p>
 </div>
@@ -522,7 +515,7 @@ button{font:inherit}
 <aside class="fixed lg:relative z-40 w-64 h-full bg-gradient-to-b from-blue-800 to-indigo-900 dark:from-slate-800 dark:to-slate-900 border-r border-blue-700/50 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out text-white flex flex-col" id="sidebar">
 <div class="p-4 flex-none flex items-center justify-between border-b border-blue-700/50 dark:border-slate-700">
 <div class="flex items-center space-x-2">
-<img alt="Logo" class="w-10 h-10 rounded-lg object-cover bg-slate-200" onerror="imgFallback(this)" src="assets/brand-avatar.png"/>
+<img alt="Logo" class="w-10 h-10 rounded-lg object-cover bg-slate-200" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe"/>
 <div><h1 class="font-bold text-white text-lg leading-tight">GURU SMART</h1></div>
 </div>
 <button class="lg:hidden text-slate-300" onclick="toggleSidebar()"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
@@ -550,7 +543,7 @@ button{font:inherit}
 <svg class="w-6 h-6" fill="none" id="iconMoon" stroke="currentColor" viewbox="0 0 24 24"><path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
 </button>
 <div class="flex items-center space-x-2">
-<img alt="User" class="w-8 h-8 rounded-lg object-cover bg-white ring-2 ring-blue-500" id="userAvatar" onerror="imgFallback(this)" src="assets/brand-avatar.png" style="background:#ffffff"/>
+<img alt="User" class="w-8 h-8 rounded-lg object-cover bg-white ring-2 ring-blue-500" id="userAvatar" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe" style="background:#ffffff"/>
 <div class="hidden md:block">
 <p class="text-sm font-medium text-slate-800 dark:text-white" id="userName">Admin</p>
 <p class="text-xs text-slate-500 dark:text-slate-400 capitalize" id="userRole">Administrator</p>
@@ -673,29 +666,16 @@ button{font:inherit}
 
 
 <!-- KILAT v1: app.js DEFER — halaman depan tampil seketika tanpa menunggu 1,5MB script -->
-<script defer="" src="./app.js?v=gs20261230perf1"></script>
+<script defer="" src="./app.js?v=gs20261229ttdkelas1"></script>
 <!-- Modul Google Drive (backup otomatis & manual per akun guru) — defer, setelah app.js -->
 <script defer="" src="./google-drive-client.js?v=guru-v42-drive-json-storage"></script>
+<!-- Modul Website Sekolah Otomatis (fitur tambahan terpisah) -->
+<script defer="" src="./school-site-template.js?v=gs20261228apblems1"></script>
+<script defer="" src="./website-sekolah.js?v=gs20261228apblems1"></script>
+<!-- Modul E-Learning / LMS (fitur aplikasi: panel guru + portal siswa NISN+tanggal lahir) -->
+<script defer="" src="./e-learning.js?v=gs20261229dob1"></script>
 <!-- Modul Pemberitahuan & Pengumuman (terpisah agar fitur lama tidak diubah) -->
 <script defer="" src="./announcements.js?v=gs20261115game1"></script>
-<!-- ==================== KILAT v2: MODUL BERAT DIMUAT LAZIM (setelah halaman tampil) ====================
-     school-site-template + website-sekolah + e-learning + school-assets (~460KB total)
-     tidak lagi mengunduh SEBELUM tampilan pertama. Mereka diunduh SETELAH halaman
-     selesai tampil (event load) — atau SEKETIKA bila tautan ?elearning= portal siswa
-     dibuka. Bila menu dibuka sebelum modul siap, app.js memuatnya saat itu juga
-     (pesan "sedang dimuat" lalu lanjut otomatis) — fitur tetap berfungsi. -->
-<script>
-(function(){
-  var mods=['./school-site-template.js?v=gs20261228apblems1','./website-sekolah.js?v=gs20261228apblems1','./school-assets.js?v=gs20261229identitas2'];
-  function add(src){var d=document.createElement('script');d.defer=true;d.src=src;document.head.appendChild(d);}
-  function lazyAll(){for(var i=0;i<mods.length;i++)add(mods[i]);}
-  try{
-    var s=(new URLSearchParams(location.search||'').get('elearning')||'').trim();
-    if(!s&&String(location.hash||'').indexOf('#elearning=')===0)s=String(location.hash).slice(11).trim();
-    if(s&&/^[a-z0-9-]{3,60}$/i.test(s)){add('./e-learning.js?v=gs20261229dob1');}
-  }catch(e){}
-  if(document.readyState==='complete')lazyAll();
-  else window.addEventListener('load',lazyAll,{once:true});
-})();
-</script></body>
+<!-- Modul Panel Identitas: unggah Logo Sekolah, Stempel & TTD (terpisah agar fitur lama tidak diubah) -->
+<script defer="" src="./school-assets.js?v=gs20261229identitas2"></script></body>
 </html>
