@@ -53,7 +53,7 @@ var CATS = [
       steps: [
         "<b>Admin</b> — akses penuh ke seluruh 24 panel, termasuk Website Sekolah, Keuangan SPP, dan Identitas Sekolah.",
         "<b>Guru</b> — panel pengajaran: Asisten AI, E-Learning, Perangkat Ajar, Penilaian, Absensi, Data Siswa, dan lainnya.",
-        "<b>Siswa</b> — panel ringkas: Dashboard, Asisten AI, E-Learning, Buku Pelajaran, Tugas, Jadwal, dan Rapor.",
+        "<b>Siswa</b> — panel ringkas: Dashboard, E-Learning, Buku Pelajaran (SIBI), Game Edukasi, Jadwal, dan Jadwal Piket.",
         "Peran ditetapkan saat akun dibuat. Hubungi admin sekolah untuk mengubah peran akun."
       ],
       tips: ["Panel yang tidak tersedia untuk peran Anda memang disembunyikan otomatis dari menu."]
@@ -101,7 +101,7 @@ var CATS = [
 
     /* ===== AI & PEMBELAJARAN ===== */
     {
-      id: "ai", cat: "belajar", icon: "🤖", title: "Asisten AI Guru", for: "Admin, Guru, Siswa",
+      id: "ai", cat: "belajar", icon: "🤖", title: "Asisten AI Guru", for: "Admin, Guru",
       desc: "Asisten AI untuk membuat perangkat ajar, soal, materi, dan menjawab pertanyaan pendidikan dengan cepat.",
       steps: [
         "Pilih <b>jenis hasil</b> yang diinginkan (contoh: RPP, soal pilihan ganda, materi, rubrik penilaian) atau langsung ketik permintaan bebas.",
@@ -131,14 +131,25 @@ var CATS = [
       ]
     },
     {
-      id: "sibi", cat: "belajar", icon: "📖", title: "Buku Pelajaran (SIBI)", for: "Semua peran",
+      id: "sibi", cat: "belajar", icon: "📖", title: "Buku Pelajaran (SIBI)", for: "Admin, Guru, Siswa",
       desc: "Perpustakaan buku pelajaran digital resmi per jenjang dan kurikulum — siap dibaca di mana saja.",
       steps: [
         "Gunakan filter <b>jenjang</b> (SD/SMP/SMA/SMK) dan <b>kurikulum</b> (Merdeka / 2013).",
         "Telusuri katalog; klik sampul buku untuk membuka pembaca digital.",
-        "Buku dapat dibaca langsung di HP maupun komputer, tanpa mengunduh berkas besar."
+        "Buku dapat dibaca langsung di HP maupun komputer, tanpa mengunduh berkas besar.",
+        "Khusus siswa: pilih filter <b>Jenis → Buku Siswa</b> agar katalog langsung menampilkan buku pelajaran untukmu."
       ],
-      tips: ["Cocok untuk persiapan mengajar dan bahan belajar mandiri siswa."]
+      tips: ["Cocok untuk persiapan mengajar guru dan bahan belajar mandiri siswa — kini juga terbuka untuk peran Siswa."]
+    },
+    {
+      id: "game_edukasi", cat: "belajar", icon: "🎮", title: "Game Edukasi", for: "Admin, Guru, Siswa",
+      desc: "Katalog game pembelajaran gratis dari Digital Education — Matematika, Bahasa, IPA, IPS, PAI, dan Coding.",
+      steps: [
+        "Gunakan kotak <b>pencarian</b> serta filter <b>kategori</b> dan <b>jenjang</b> untuk memilih game.",
+        "Klik kartu game — game terbuka di <b>tab baru</b> browser agar dapat berjalan penuh.",
+        "Banyak game mendukung mode 1–3 pemain: main sendiri, berdua, atau bersama teman sekelas."
+      ],
+      tips: ["Guru: pasang di papan interaktif (IFP) agar seluruh kelas ikut bermain. Siswa: pilih game sesuai mata pelajaran, lalu belajar sambil bermain."]
     },
     {
       id: "kuis_kelas", cat: "belajar", icon: "⚡", title: "Kuis Kelas & Buzzer", for: "Admin, Guru",
@@ -156,7 +167,7 @@ var CATS = [
       ]
     },
     {
-      id: "materi", cat: "belajar", icon: "📑", title: "Materi Ajar", for: "Admin, Guru, Siswa",
+      id: "materi", cat: "belajar", icon: "📑", title: "Materi Ajar", for: "Admin, Guru",
       desc: "Gudang bahan ajar per mata pelajaran — rapi, mudah dicari, dan siap dibagikan.",
       steps: [
         "Klik <b>Tambah Materi</b>, pilih kelas & mapel, lalu tulis atau tempel isi materi.",
@@ -166,7 +177,7 @@ var CATS = [
       tips: ["Materi di panel ini dapat ditautkan ke kelas E-Learning agar siswa ikut membacanya."]
     },
     {
-      id: "assignments", cat: "belajar", icon: "📝", title: "Tugas", for: "Admin, Guru, Siswa",
+      id: "assignments", cat: "belajar", icon: "📝", title: "Tugas", for: "Admin, Guru",
       desc: "Bagikan tugas, kumpulkan pekerjaan siswa, dan nilai semuanya dalam satu tempat.",
       steps: [
         "Klik <b>Buat Tugas</b>: judul, kelas, mapel, deskripsi, dan tenggat waktu.",
@@ -177,7 +188,7 @@ var CATS = [
       tips: ["Atur tenggat yang realistis — notifikasi pengingat tampil pada siswa."]
     },
     {
-      id: "perangkat", cat: "belajar", icon: "🧰", title: "Perangkat Ajar", for: "Admin, Guru, Siswa",
+      id: "perangkat", cat: "belajar", icon: "🧰", title: "Perangkat Ajar", for: "Admin, Guru",
       desc: "Arsip dokumen kurikulum: RPP/modul ajar, silabus, prota-promes, dan CP — tersimpan rapi per dokumen.",
       steps: [
         "Klik <b>Buat Baru</b> atau susun draf cepat lewat <b>Asisten AI</b>.",
@@ -207,7 +218,7 @@ var CATS = [
       ]
     },
     {
-      id: "teachers", cat: "akademik", icon: "👩‍🏫", title: "Data Guru", for: "Admin, Guru",
+      id: "teachers", cat: "akademik", icon: "👩‍🏫", title: "Data Guru", for: "Admin (pemilik aplikasi)",
       desc: "Data guru & tenaga pendidik: mapel, kontak, hingga profil digital yang bisa dibagikan.",
       steps: [
         "Klik <b>Tambah Guru</b>, lengkapi nama, mapel, NIP, dan data lain.",
@@ -227,7 +238,7 @@ var CATS = [
       tips: ["Buat semua rombel di awal tahun ajaran agar panel lain langsung siap dipakai."]
     },
     {
-      id: "grades", cat: "akademik", icon: "💯", title: "Penilaian", for: "Admin, Guru, Siswa",
+      id: "grades", cat: "akademik", icon: "💯", title: "Penilaian", for: "Admin, Guru",
       desc: "Input nilai per mapel & periode, lengkap dengan rekap dan analisis otomatis.",
       steps: [
         "Pilih <b>kelas, mapel, dan periode</b> pada bagian atas panel.",
@@ -279,7 +290,7 @@ var CATS = [
       tips: ["Cetak jadwal untuk ditempel di kelas; ubah lewat panel ini bila ada pergeseran jam."]
     },
     {
-      id: "subjects", cat: "akademik", icon: "📘", title: "Mata Pelajaran", for: "Semua peran",
+      id: "subjects", cat: "akademik", icon: "📘", title: "Mata Pelajaran", for: "Admin, Guru",
       desc: "Daftar mapel sekolah beserta alokasi jam — dipakai oleh jadwal, penilaian, dan rapor.",
       steps: [
         "Tambah mapel baru dengan nama & alokasi jam per minggu.",
@@ -290,7 +301,7 @@ var CATS = [
 
     /* ===== ADMINISTRASI ===== */
     {
-      id: "keuangan", cat: "admin", icon: "💰", title: "Keuangan SPP", for: "Admin, Guru",
+      id: "keuangan", cat: "admin", icon: "💰", title: "Keuangan SPP", for: "Admin (pemilik aplikasi)",
       desc: "Kelola tagihan & pembayaran SPP per siswa: catat, rekap, dan laporkan.",
       steps: [
         "Atur <b>nominal SPP</b> per kelas/bulan pada pengaturan panel.",
@@ -301,7 +312,7 @@ var CATS = [
       tips: ["Perbarui pembayaran segera setelah kas diterima agar rekap selalu mutakhir."]
     },
     {
-      id: "backup_security", cat: "admin", icon: "🛡️", title: "Backup, Riwayat & Keamanan", for: "Admin, Guru",
+      id: "backup_security", cat: "admin", icon: "🛡️", title: "Backup, Riwayat & Keamanan", for: "Admin (pemilik aplikasi)",
       desc: "Cadangkan data ke Google Drive, telusuri riwayat aktivitas, dan jaga keamanan akun.",
       steps: [
         "Hubungkan <b>Google Drive</b> sekali saja; setelah itu backup berjalan otomatis berkala.",
@@ -312,7 +323,7 @@ var CATS = [
       tips: ["Backup = jaring pengaman Anda. Biasakan memeriksa status backup tiap pekan."]
     },
     {
-      id: "identitas", cat: "admin", icon: "🏛️", title: "Logo, Stempel & TTD", for: "Admin, Guru",
+      id: "identitas", cat: "admin", icon: "🏛️", title: "Logo, Stempel & TTD", for: "Admin (pemilik aplikasi)",
       desc: "Unggah logo sekolah, stempel, dan tanda tangan — otomatis terpasang di semua dokumen cetak.",
       steps: [
         "Unggah <b>logo sekolah</b> (format PNG transparan paling bagus).",
@@ -322,7 +333,7 @@ var CATS = [
       tips: ["Sekali diatur di sini, semua dokumen keluaran sekolah langsung konsisten."]
     },
     {
-      id: "settings", cat: "admin", icon: "⚙️", title: "Pengaturan", for: "Semua peran",
+      id: "settings", cat: "admin", icon: "⚙️", title: "Pengaturan", for: "Admin, Guru",
       desc: "Profil akun, tampilan aplikasi (mode gelap), dan preferensi umum.",
       steps: [
         "Perbarui <b>nama & foto profil</b> agar tampil rapi di aplikasi.",
@@ -345,7 +356,7 @@ var CATS = [
       tips: ["Sertifikat E-Learning dapat terbit otomatis saat siswa menuntaskan kelas."]
     },
     {
-      id: "rapor", cat: "cetak", icon: "📄", title: "Cetak Rapor", for: "Admin, Guru, Siswa",
+      id: "rapor", cat: "cetak", icon: "📄", title: "Cetak Rapor", for: "Admin, Guru",
       desc: "Rapor digital per siswa dengan nilai terintegrasi, siap cetak PDF atau dibagikan lewat tautan/QR.",
       steps: [
         "Pilih siswa & periode; nilai terisi otomatis dari panel <b>Penilaian</b>.",
@@ -358,7 +369,7 @@ var CATS = [
 
     /* ===== SEKOLAH ONLINE ===== */
     {
-      id: "website_sekolah", cat: "online", icon: "🌐", title: "Website Sekolah", for: "Admin, Guru",
+      id: "website_sekolah", cat: "online", icon: "🌐", title: "Website Sekolah", for: "Admin (pemilik aplikasi)",
       desc: "Terbitkan website resmi sekolah dalam hitungan menit: profil, galeri, PPDB online, dan data publik.",
       steps: [
         "Isi <b>identitas & profil sekolah</b>: nama, alamat, sejarah singkat, kontak.",
@@ -529,7 +540,7 @@ var CATS = [
     "#gsgHeadBtn:hover{transform:translateY(-1px);filter:brightness(1.08)}",
     "#gsgHeadBtn svg{width:20px;height:20px;filter:drop-shadow(0 1px 2px rgba(23,37,84,.35))}",
     "#gsgHeadBtn .gsg-new{position:absolute;right:-4px;top:-4px;background:#f43f5e;color:#fff;font-size:8px;font-weight:800;border-radius:999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(244,63,94,.5)}",
-    "@media (max-width:640px){#gsgHeadBtn{width:38px;height:38px;border-radius:12px;order:0}#gsgHeadBtn svg{width:20px;height:20px}}"
+    "@media (max-width:640px){#gsgHeadBtn{width:28px;height:28px;border-radius:9px;order:0;flex:none}#gsgHeadBtn svg{width:17px;height:17px}}@media (max-width:360px){#gsgHeadBtn{width:26px;height:26px}#gsgHeadBtn svg{width:16px;height:16px}}"
   ].join("\n");
 
   function ensureStyles() {
