@@ -25,6 +25,7 @@
   var LS_SESI='gs_el_siswa_sesi_v1';    /* sesi siswa terakhir */
   var LS_CERT='gs_el_siswa_certs_v1';   /* sertifikat siswa per kode sekolah + NISN */
   var LS_SLUG='gs_el_siswa_sekolah_v1'; /* kode sekolah terakhir yang dipakai siswa di perangkat ini */
+  var LS_PUB='gs_el_pub_cache_v1';     /* v-kilat1: cache config portal per sekolah — home siswa tampil SEKETIKA */
   var EL_SCHOOL_CODE='';               /* OPSIONAL: kode sekolah bawaan (contoh: 'smp-nusantara'). Kosongkan bila sekolah lebih dari satu. */
   var CERT_FALLBACK_LOGO='assets/logo-guru-smart-ai.png'; /* logo cadangan bila sekolah belum memasang logo */
   var VER='gs20261229dob1';
@@ -60,12 +61,16 @@
     }).catch(function(){return fb;});
   }
   function getValidToken(){return getAuth().then(function(a){return a.token||'';});}
-  function netErr(e){return e&&((e.name==='TypeError')||/Failed to fetch|NetworkError|network/i.test(String(e.message||'')));}
+  function netErr(e){return e&&((e.name==='TypeError')||(e.name==='GelTimeout')||/Failed to fetch|NetworkError|network|waktu habis/i.test(String(e.message||'')));}
+  /* v-kilat1: jangan biarkan fetch menggantung selamanya — maksimal 12 detik */
+  function gelTimeout(ms,p){
+    return Promise.race([p,new Promise(function(_,rej){setTimeout(function(){var e=new Error('Tidak dapat menghubungi server E-Learning (waktu tunggu habis). Periksa koneksi internet Anda.');e.name='GelTimeout';rej(e);},ms);})]);
+  }
   function apiReq(path,opts){
     var i=0;
     function attempt(){
       LMS_API=LMS_BASES[i];
-      return fetch(LMS_API+path,opts).then(function(r){
+      return gelTimeout(12000,fetch(LMS_API+path,opts)).then(function(r){
         return r.text().then(function(t){
           var j=null;try{j=JSON.parse(t);}catch(_){j=null;}
           if(j==null){
@@ -1084,12 +1089,42 @@
     gelScrollTop();
   }
 
+  /* v-kilat1: cache config portal per sekolah (localStorage) — home siswa KILAT */
+  function readPubCache(slug){
+    try{var j=JSON.parse(localStorage.getItem(LS_PUB)||'null');return (j&&j[slug])?j[slug]:null;}catch(e){return null;}
+  }
+  function writePubCache(slug,d){
+    try{
+      var j={};try{j=JSON.parse(localStorage.getItem(LS_PUB)||'{}');}catch(e){j={};}
+      j[slug]={school:String(d.school||''),intro:String(d.intro||''),logo:String(d.logo||''),modules:Array.isArray(d.modules)?d.modules:[],ts:Date.now()};
+      try{var s=JSON.stringify(j);if(s.length<=1200000)localStorage.setItem(LS_PUB,s);}catch(e2){}
+    }catch(e){}
+  }
   function siswaLoadHome(){
     var ov=ovInner();
+    /* v-kilat1: pernah dibuka? -> home TAMPIL SEKETIKA dari cache, data segar menyusul senyap */
+    var cached=readPubCache(siswaSesi.slug);
+    if(cached&&cached.modules){
+      pubInfo={school:cached.school||siswaSesi.school||'Sekolah',intro:cached.intro||'',logo:cached.logo||siswaSesi.logo||'',modules:cached.modules};
+      siswaRenderHome();
+      apiGet('/public?slug='+encodeURIComponent(siswaSesi.slug)).then(function(j){
+        if(j.__status>=400)return;
+        var fresh={school:String(j.school||''),intro:String(j.intro||''),logo:String(j.logo||''),modules:Array.isArray(j.modules)?j.modules:[]};
+        var same=false;
+        try{same=JSON.stringify(fresh)===JSON.stringify({school:pubInfo.school,intro:pubInfo.intro,logo:pubInfo.logo,modules:pubInfo.modules});}catch(e){same=false;}
+        if(!same){
+          writePubCache(siswaSesi.slug,fresh);
+          pubInfo={school:fresh.school||siswaSesi.school||'Sekolah',intro:fresh.intro||'',logo:fresh.logo||siswaSesi.logo||'',modules:fresh.modules};
+          siswaRenderHome(); /* data baru tiba — gambar ulang halaman yang sama */
+        }else{writePubCache(siswaSesi.slug,fresh);}
+      }).catch(function(){});
+      return;
+    }
     ov.innerHTML='<div class="gel-shell"><div class="gel-card gel-center" style="padding:44px 20px"><div class="gel-note">Mengambil modul E-Learning...</div></div></div>';
     apiGet('/public?slug='+encodeURIComponent(siswaSesi.slug)).then(function(j){
       if(j.__status>=400)fail(j);
       pubInfo={school:j.school||siswaSesi.school||'Sekolah',intro:j.intro||'',logo:j.logo||siswaSesi.logo||'',modules:Array.isArray(j.modules)?j.modules:[]};
+      writePubCache(siswaSesi.slug,{school:pubInfo.school,intro:pubInfo.intro,logo:pubInfo.logo,modules:pubInfo.modules});
       siswaRenderHome();
     }).catch(function(err){
       var ov2=ovInner();
