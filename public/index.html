@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<meta content="#e8edf8" name="theme-color"/>
+<meta content="yes" name="mobile-web-app-capable"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<meta content="black-translucent" name="apple-mobile-web-app-status-bar-style"/>
+<meta content="telephone=no" name="format-detection"/>
+<meta content="GURU SMART AI PRO — platform digital untuk pendidik Indonesia: perangkat ajar, manajemen sekolah, asisten AI guru, dan dokumen cloud dalam satu ruang kerja." name="description"/>
+<link href="assets/logo-mark.png" rel="icon" type="image/png"/>
+<link href="assets/logo-mark.png" rel="apple-touch-icon"/>
+<link as="image" href="assets/hexagon-tile.jpg" rel="preload"/>
+<title>GURU SMART - Sistem Manajemen Sekolah</title>
+<script>
+/* Tautan ?elearning= (dibagikan guru lewat WhatsApp): MODE PORTAL SISWA MURNI.
+   Aplikasi utama disembunyikan SEKETIKA — sebelum halaman sempat tampil —
+   lalu portal siswa dimuat langsung; siswa tidak pernah melihat dashboard
+   aplikasi. Tanpa parameter ini, aplikasi terbuka normal seperti biasa. */
+(function(){
+  try{
+    var s=(new URLSearchParams(location.search||'').get('elearning')||'').trim();
+    if(!s&&String(location.hash||'').indexOf('#elearning=')===0)s=String(location.hash).slice(11).trim();
+    if(s&&/^[a-z0-9-]{3,60}$/i.test(s)){
+      var st=document.createElement('style');st.id='gelPortalOnlyCss';
+      st.textContent='body>*:not(#gelOverlay):not(#gelSplash):not(.gel-status){display:none!important}'
+        +'#gelSplash{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:linear-gradient(155deg,#0b2a5b 0%,#1d4ed8 42%,#7c3aed 74%,#db2777 100%);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#fff;overflow:hidden}'
+        +'#gelSplash .gsp{position:relative;z-index:2;text-align:center;padding:26px;max-width:min(88vw,420px)}'
+        +'#gelSplash .gsp-orb{position:absolute;border-radius:50%;pointer-events:none}'
+        +'#gelSplash .gsp-orb1{width:64vmax;height:64vmax;left:-20vmax;top:-22vmax;background:radial-gradient(circle,rgba(147,197,253,.30),transparent 68%);animation:gspDrift 11s ease-in-out infinite alternate}'
+        +'#gelSplash .gsp-orb2{width:58vmax;height:58vmax;right:-18vmax;bottom:-24vmax;background:radial-gradient(circle,rgba(244,114,182,.26),transparent 68%);animation:gspDrift 13s ease-in-out infinite alternate-reverse}'
+        +'#gelSplash .gsp-grid{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.12) 1px,transparent 1.4px);background-size:25px 25px;-webkit-mask-image:radial-gradient(ellipse 62% 55% at 50% 46%,#000 18%,transparent 74%);mask-image:radial-gradient(ellipse 62% 55% at 50% 46%,#000 18%,transparent 74%)}'
+        +'#gelSplash .gsp img{width:70px;height:70px;object-fit:contain;background:#fff;border-radius:20px;padding:8px;box-shadow:0 16px 38px -12px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.22);margin-bottom:18px;animation:gspFloat 3.4s ease-in-out infinite}'
+        +'#gelSplash .gsp b{display:block;font-size:18px;font-weight:800;margin-bottom:6px;background:linear-gradient(100deg,#fff 25%,#fbcfe8 45%,#fff 60%,#c7d2fe 78%,#fff 92%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:gspShine 3s linear infinite}'
+        +'#gelSplash .gsp span{font-size:12px;color:#dbeafe;display:block}'
+        +'#gelSplash .gspbar{width:min(190px,56vw);height:5px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;margin:18px auto 8px}'
+        +'#gelSplash .gspbar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,#fff,#f9a8d4,#c7d2fe);box-shadow:0 0 12px rgba(255,255,255,.55);animation:gspslide 1.05s ease-in-out infinite}'
+        +'#gelSplash .gsp-pct{font-size:11px;font-weight:700;color:rgba(255,255,255,.85)}'
+        +'#gelSplash .gsp-tip{font-size:11.5px;color:rgba(255,255,255,.68);margin-top:6px;min-height:16px;transition:opacity .22s ease}'
+        +'#gelSplash .gspbtn{border:0;border-radius:12px;padding:11px 22px;font-weight:800;background:#fff;color:#0b2a5b;font-size:13px;cursor:pointer;margin-top:14px}'
+        +'@keyframes gspslide{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}'
+        +'@keyframes gspFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'
+        +'@keyframes gspShine{0%{background-position:130% 0}100%{background-position:-130% 0}}'
+        +'@keyframes gspDrift{from{transform:translate(0,0)}to{transform:translate(40px,28px)}}'
+        +'@media (prefers-reduced-motion:reduce){#gelSplash *{animation:none!important}}';
+      document.head.appendChild(st);
+      /* Splash dipasang LANGSUNG pada <html> SEKARANG — TIDAK menunggu
+         DOMContentLoaded. e-learning.js dimuat defer dan bisa selesai membuka
+         portal SEBELUM DOMContentLoaded; bila splash baru dipasang setelahnya,
+         ia menutupi portal yang sudah terbuka dan tidak pernah disingkirkan
+         (pernah terjadi: "Memuat Portal E-Learning..." menempel selamanya). */
+      var d=document.createElement('div');d.id='gelSplash';
+      d.innerHTML='<div class="gsp-orb gsp-orb1"></div><div class="gsp-orb gsp-orb2"></div><div class="gsp-grid"></div>'
+        +'<div class="gsp"><img src="assets/logo-mark.png" alt="Logo" onerror="this.style.display=\'none\'"/><b>Memuat Portal E-Learning\u2026</b><span>Membuka portal siswa kamu</span><div class="gspbar"><i></i></div><div class="gsp-pct">Sedang berlangsung\u2026</div><div class="gsp-tip">Menyiapkan materi belajar\u2026</div></div>';
+      document.documentElement.appendChild(d);
+      /* Tips berputar + persentase estimasi — layar muat terasa hidup & premium,
+         bukan sekadar bar yang berjalan. Berhenti sendiri saat splash disingkirkan. */
+      try{
+        var gelTips=['Menyiapkan materi belajar\u2026','Menyambungkan ke kelas kamu\u2026','Memuat kuis & sertifikat\u2026','Merapikan buku nilai\u2026','Hampir siap \u2014 semangat! \ud83c\udf1f'];
+        var gelI=0,gelTipEl=d.querySelector('.gsp-tip'),gelPct=d.querySelector('.gsp-pct'),gelT0=Date.now(),gelIv=setInterval(gelTick,1600);
+        function gelTick(){
+          if(!document.getElementById('gelSplash')){clearInterval(gelIv);return;}
+          var t=(Date.now()-gelT0)/1000;
+          if(gelPct)gelPct.textContent='\u00b1 '+Math.min(99,Math.round(8+88*(1-Math.exp(-t/2.6))))+'%';
+          gelI=(gelI+1)%gelTips.length;
+          if(gelTipEl){gelTipEl.style.opacity='0';
+            setTimeout(function(){if(gelTipEl){gelTipEl.textContent=gelTips[gelI];gelTipEl.style.opacity='1';}},220);}
+        }
+      }catch(e){}
+      /* Pengaman 1: portal sudah terbuka tetapi splash belum disingkirkan
+         (mis. browser masih memakai e-learning.js lama dari cache) —
+         singkirkan splash sendiri setelah 6 detik. */
+      setTimeout(function(){var sp=document.getElementById('gelSplash');if(sp&&document.getElementById('gelOverlay'))sp.remove();},6000);
+      /* Pengaman 2: portal tidak kunjung terbuka (berkas gagal dimuat /
+         koneksi putus) — tampilkan tombol muat ulang, bukan loading selamanya. */
+      setTimeout(function(){
+        var sp=document.getElementById('gelSplash');
+        if(sp&&!document.getElementById('gelOverlay')){
+          sp.innerHTML='<div class="gsp"><b>Portal belum terbuka</b><span>Periksa koneksi internet, lalu muat ulang halaman.</span><button type="button" class="gspbtn" onclick="location.reload()">Muat Ulang</button></div>';
+        }
+      },15000);
+    }
+  }catch(e){}
+})();
+</script>
+<meta property="og:title" content="E-Learning Siswa — GURU SMART AI"/>
+<meta property="og:description" content="Masuk dengan NISN, belajar materi, kerjakan kuis, dan raih sertifikat E-Learning sekolah."/>
+<meta property="og:image" content="https://guru-smart-ai.web.id/assets/elearning-share.jpg"/>
+<meta property="og:image:secure_url" content="https://guru-smart-ai.web.id/assets/elearning-share.jpg"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="GURU SMART AI"/>
+<meta property="og:url" content="https://guru-smart-ai.web.id/"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="E-Learning Siswa — GURU SMART AI"/>
+<meta name="twitter:description" content="Masuk dengan NISN, belajar materi, kerjakan kuis, dan raih sertifikat E-Learning sekolah."/>
+<meta name="twitter:image" content="https://guru-smart-ai.web.id/assets/elearning-share.jpg"/>
+<!-- ==================== AKSELERASI LOADING: PRECONNECT CDN (koneksi disiapkan seketika) ==================== -->
+<link href="https://cdn.tailwindcss.com" rel="preconnect"/>
+<link href="https://cdn.jsdelivr.net" rel="preconnect"/>
+<link href="https://cdnjs.cloudflare.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://js.puter.com" rel="preconnect"/>
+<link crossorigin="" href="https://urslwiueyqhoykjhxmqq.supabase.co" rel="preconnect"/>
+<link href="https://z-cdn-media.chatglm.cn" rel="preconnect"/>
+<!-- Fallback browser lama (Android WebView / Chrome lama yang belum paham preconnect) -->
+<link href="//cdn.tailwindcss.com" rel="dns-prefetch"/>
+<link href="//cdn.jsdelivr.net" rel="dns-prefetch"/>
+<link href="//cdnjs.cloudflare.com" rel="dns-prefetch"/>
+<!-- ==================== AKHIR PRECONNECT ==================== -->
+<!-- ==================== KILAT v1: PANaskan CDN di cache (tanpa memblokir render) ==================== -->
+<link as="script" fetchpriority="high" href="https://cdn.tailwindcss.com" rel="preload"/>
+<!-- ==================== AKHIR PANaskan CDN ==================== -->
+<!-- v-2026.12 PERCEPATAN: app.js (±1,6MB) mulai diunduh SEKARANG dari head —
+     selesai jauh lebih awal; tidak perlu menunggu parser mencapai <script defer> bawah. -->
+<link as="script" fetchpriority="high" href="./app.js?v=gs20270104gradasi1" rel="preload"/>
+
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;display=swap" media="print" onload="this.media='all'" rel="stylesheet"/>
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/></noscript>
+
+
+<!-- ==================== KILAT v1: style.css DIMUAT NON-BLOCKING (halaman depan tidak menunggu 244KB CSS) ==================== -->
+<!-- Catatan ?v=...: cache-busting — setiap rilis baru NAIKKAN nomor versi agar browser
+     pengguna TIDAK memakai app.js/style.css lama dari cache (penyebab ikon/tombol versi lama masih tampil). -->
+<link as="style" href="./style.css?v=gs20270104gradasi1" rel="preload"/>
+<link href="./style.css?v=gs20270104gradasi1" media="print" onload="this.media='all'" rel="stylesheet"/>
+<noscript><link href="./style.css?v=gs20270104gradasi1" rel="stylesheet"/></noscript>
+<!-- ==================== AKHIR NON-BLOCKING CSS ==================== -->
+
+
+<style id="gsCritical">
+/* ============================================================
+   GURU SMART — CRITICAL CSS (tampil seketika, tanpa menunggu CDN)
+   Beranda: PREMIUM NEUMORPHISM (Soft UI), murni CSS lokal,
+   selaras dengan login neumorphism pada style.css.
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.hidden{display:none!important}
+/* PENTING: svg TIDAK boleh diberi max-width:100% — di kolom tabel yang terjepit (kolom Aksi
+   Data Guru/Siswa), lebar SVG ikon kolaps menjadi 0 sehingga tombol hanya tampak warna.
+   Batasi hanya img & video; ikon svg berukuran tetap dari kelas w-*/h-*. */
+img,video{max-width:100%}
+/* Ikon SVG di dalam tombol: ukuran tetap walau CDN Tailwind lambat/gagal (nilai rem identik skala Tailwind, jadi tanpa efek saat CDN normal) */
+button svg.w-3{width:.75rem;height:.75rem}
+button svg.w-3\.5{width:.875rem;height:.875rem}
+button svg.w-4{width:1rem;height:1rem}
+button svg.w-5{width:1.25rem;height:1.25rem}
+button svg.w-6{width:1.5rem;height:1.5rem}
+button svg.w-7{width:1.75rem;height:1.75rem}
+button svg.w-8{width:2rem;height:2rem}
+button svg.w-10{width:2.5rem;height:2.5rem}
+button svg.w-12{width:3rem;height:3rem}
+button{font:inherit}
+.fade-in{animation:gsFadeIn .35s ease-out}
+@keyframes gsFadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- Layar status layanan (fallback ringan) ---------- */
+#gsServiceStatus{position:fixed;top:0;left:0;right:0;z-index:100;padding:12px 16px;color:#fff;font-size:14px;font-weight:600}
+
+/* ---------- Tombol Remot Jari (fallback identik style.css) ---------- */
+#gsGestureBtn{position:fixed;right:16px;bottom:16px;z-index:99980;width:56px;height:56px;border-radius:9999px;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 25px rgba(37,99,235,.45);cursor:pointer}
+#gsGestureBtn svg{display:block}
+#gsGesturePanel,#gsGestureGuide,#gsHoverBox,#gsGestureCursor{display:none}
+
+/* ============================================================
+   HALAMAN DEPAN PUBLIK — GRADASI CERIA v2027 (terang, penuh gradasi warna cerah)
+   Dasar halaman bergradasi warna-warni cerah (biru→sian→ungu→pink→kuning),
+   kartu & ubin bergradasi satur dengan teks putih, garis pelangi tebal,
+   tombol gradasi vivid. Cerah, colorful, dan tegas — bukan putih polos.
+   ============================================================ */
+#publicHome{
+  --gcr-ink:#1b2350;--gcr-muted:#454f7c;--gcr-faint:#7781a8;
+  position:relative;min-height:100dvh;display:flex;flex-direction:column;
+  background:linear-gradient(150deg,#c7e5ff 0%,#c4f1ff 22%,#dcccff 45%,#ffd6f5 68%,#ffe9c2 88%,#fff6d8 100%);
+  color:var(--gcr-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+
+/* ---------- Latar premium: blob gradasi cerah di atas dasar gradasi ---------- */
+.gs-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.gs-bg i{display:block;position:absolute}
+.gs-bg-hex{position:fixed;inset:0;background:
+  radial-gradient(ellipse 58% 42% at 10% 6%,rgba(14,165,233,.4),transparent 58%),
+  radial-gradient(ellipse 50% 38% at 90% 10%,rgba(217,70,239,.34),transparent 58%),
+  radial-gradient(ellipse 52% 40% at 84% 86%,rgba(251,146,60,.32),transparent 60%),
+  radial-gradient(ellipse 52% 40% at 6% 80%,rgba(59,130,246,.32),transparent 58%),
+  radial-gradient(ellipse 38% 30% at 55% 45%,rgba(99,102,241,.2),transparent 62%),
+  radial-gradient(ellipse 32% 26% at 40% 62%,rgba(16,185,129,.24),transparent 60%)}
+.gs-bg-dots{inset:0;background-image:radial-gradient(rgba(30,27,75,.12) 1.3px,transparent 1.4px);background-size:26px 26px;-webkit-mask-image:radial-gradient(ellipse 75% 55% at 50% 104%,#000 12%,transparent 66%);mask-image:radial-gradient(ellipse 75% 55% at 50% 104%,#000 12%,transparent 66%)}
+.gs-bg-rings{right:-120px;top:120px;width:520px;height:520px}
+.gs-bg-rings i{border:2.5px dashed rgba(79,70,229,.4);border-radius:50%}
+.gs-bg-rings i:first-child{inset:0;animation:gsSpin 70s linear infinite}
+.gs-bg-rings i+i{inset:70px;border-color:rgba(6,182,212,.36);animation:gsSpin 70s linear infinite reverse}
+@keyframes gsSpin{to{transform:rotate(360deg)}}
+.gs-bg-ico{position:absolute;display:flex;align-items:center;justify-content:center;transform:rotate(var(--r,0deg));animation:gsFloat 9s ease-in-out infinite alternate;will-change:translate}
+.gs-bg-ico svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.gs-bg-ico:not(.gs-chip){color:rgba(79,70,229,.3)!important}
+.gs-bg-ico.gs-chip{background:linear-gradient(135deg,#06b6d4,#6366f1,#d946ef)!important;border:2px solid rgba(255,255,255,.9)!important;border-radius:26%;box-shadow:0 16px 34px rgba(34,211,238,.5),0 10px 24px rgba(99,102,241,.4);color:#fff!important;text-shadow:0 1px 3px rgba(30,27,75,.35)}
+.gs-bg-ico.gs-chip svg{width:52%;height:52%;filter:drop-shadow(0 1px 2px rgba(30,27,75,.4))}
+@keyframes gsFloat{from{translate:0 -7px}to{translate:0 7px}}
+#publicHome main,#publicHome>.gs-foot{position:relative;z-index:1}
+
+/* ---------- Header kaca terang + garis pelangi bawah ---------- */
+.gs-nav{position:sticky;top:0;z-index:60;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(255,255,255,.82);border-bottom:0;background:linear-gradient(90deg,#06b6d4,#6366f1,#d946ef,#f59e0b) bottom/100% 4px no-repeat,rgba(255,255,255,.82);box-shadow:0 14px 34px -18px rgba(79,70,229,.35)}
+.gs-nav-in{max-width:1150px;margin:0 auto;padding:13px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.gs-logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.gs-logo-mark{width:48px;height:48px;flex:none;border-radius:16px;background:linear-gradient(135deg,#06b6d4 0%,#6366f1 50%,#d946ef 100%);border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;padding:3px;box-shadow:0 12px 28px rgba(99,102,241,.5),0 6px 14px rgba(34,211,238,.35)}
+.gs-logo-mark img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 2px 4px rgba(30,27,75,.4))}
+.gs-logo b{display:block;font-size:17px;font-weight:800;letter-spacing:.2px;color:var(--gcr-ink)}
+.gs-logo small{display:block;color:var(--gcr-muted);font-size:12px;font-weight:500}
+.gs-navlinks{display:flex;align-items:center;gap:6px}
+.gs-navlinks a{color:#2c3668;text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:12px;transition:background .18s,box-shadow .18s,color .18s,transform .18s}
+.gs-navlinks a:hover{color:#fff;background:linear-gradient(135deg,#06b6d4,#6366f1);box-shadow:0 8px 20px rgba(99,102,241,.4)}
+.gs-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:13px;padding:10px 18px;font-weight:700;font-size:14px;text-decoration:none;cursor:pointer;border:0;transition:transform .18s,box-shadow .18s,background .18s,color .18s,filter .18s}
+.gs-btn:active{transform:translateY(1px)}
+.gs-btn-ghost{background:#fff;border:2px solid rgba(99,102,241,.3);color:#323d70;box-shadow:0 10px 24px rgba(79,70,229,.2)}
+.gs-btn-ghost:hover{transform:translateY(-1px);color:#fff;border-color:transparent;background:linear-gradient(135deg,#0ea5e9,#6366f1);box-shadow:0 14px 30px rgba(99,102,241,.45)}
+.gs-btn-ghost:active{transform:translateY(1px);box-shadow:inset 0 4px 9px rgba(30,27,75,.3)}
+.gs-btn-grad{background:linear-gradient(135deg,#f59e0b 0%,#ec4899 50%,#8b5cf6 100%);color:#fff;border:2.5px solid #fff;box-shadow:0 14px 32px -8px rgba(236,72,153,.6),0 8px 18px rgba(139,92,246,.4)}
+.gs-btn-grad:hover{transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 18px 40px -8px rgba(236,72,153,.68),0 10px 22px rgba(139,92,246,.45)}
+.gs-btn-grad:active{transform:translateY(1px);box-shadow:inset 0 4px 10px rgba(30,27,75,.35)}
+.gs-navlinks a.gs-btn-ghost{color:#323d70}
+.gs-navlinks a.gs-btn-ghost:hover{color:#fff}
+.gs-navlinks a.gs-btn-grad{color:#fff}
+.gs-navlinks a.gs-btn-grad:hover{color:#fff}
+
+/* ---------- Hero ---------- */
+.gs-hero{max-width:1150px;width:100%;margin:0 auto;padding:58px 20px 34px;display:grid;grid-template-columns:1.04fr .96fr;gap:52px;align-items:center}
+.gs-badge{display:inline-flex;align-items:center;gap:9px;background:linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6);border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;padding:9px 18px;border-radius:999px;box-shadow:0 14px 30px rgba(236,72,153,.45),inset 1px 1px 0 rgba(255,255,255,.4)}
+.gs-badge .gs-dot{width:8px;height:8px;flex:none;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.35);animation:gsPulse 2.2s ease-in-out infinite}
+@keyframes gsPulse{0%,100%{box-shadow:0 0 0 4px rgba(255,255,255,.35)}50%{box-shadow:0 0 0 7px rgba(255,255,255,.15)}}
+.gs-hero h1{margin:22px 0 0;font-size:clamp(34px,4.8vw,58px);font-weight:900;line-height:1.08;letter-spacing:-1.2px;color:var(--gcr-ink);text-shadow:0 2px 0 rgba(255,255,255,.7)}
+.gs-grad-text{background:linear-gradient(92deg,#0891b2 0%,#4f46e5 30%,#c026d3 64%,#ea580c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.gs-hero .gs-lead{margin:20px 0 0;font-size:17.5px;line-height:1.75;color:var(--gcr-muted);max-width:560px}
+.gs-ctas{margin-top:30px;display:flex;flex-wrap:wrap;gap:14px}
+.gs-cta-main{border-radius:16px;padding:16px 30px;font-size:16px;background:linear-gradient(135deg,#06b6d4 0%,#6366f1 52%,#d946ef 118%);color:#fff;font-weight:800;border:2.5px solid #fff;cursor:pointer;box-shadow:0 20px 48px -12px rgba(124,58,237,.65),0 12px 26px rgba(34,211,238,.35),inset 1px 1px 0 rgba(255,255,255,.45);transition:transform .18s,box-shadow .18s,filter .18s}
+.gs-cta-main:hover{transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 26px 56px -12px rgba(124,58,237,.7),0 14px 30px rgba(34,211,238,.4),inset 1px 1px 0 rgba(255,255,255,.45)}
+.gs-cta-main:active{transform:translateY(1px);box-shadow:inset 0 5px 12px rgba(30,27,75,.35)}
+.gs-cta-alt{border-radius:16px;padding:16px 26px;font-size:16px;font-weight:800;background:#fff;border:2px solid rgba(99,102,241,.28);color:#333e73;cursor:pointer;box-shadow:0 14px 30px rgba(79,70,229,.2);transition:transform .18s,box-shadow .18s,color .18s,border-color .18s,background .18s}
+.gs-cta-alt:hover{color:#fff;border-color:transparent;background:linear-gradient(135deg,#0ea5e9,#6366f1);transform:translateY(-2px);box-shadow:0 18px 38px rgba(99,102,241,.45)}
+.gs-cta-alt:active{transform:translateY(1px);box-shadow:inset 0 4px 9px rgba(30,27,75,.3)}
+.gs-note{margin:14px 0 0;font-size:12.5px;color:var(--gcr-faint)}
+/* Chip gradasi cerah — tiap chip warna berbeda, teks putih */
+.gs-chips{margin-top:26px;display:flex;flex-wrap:wrap;gap:11px}
+.gs-chip{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;padding:8px 16px;border-radius:999px;border:2px solid #fff;color:#fff;box-shadow:0 12px 26px rgba(30,27,75,.28),inset 1px 1px 0 rgba(255,255,255,.4)}
+.gs-chip b{font-weight:800}
+.gs-chip-1{background:linear-gradient(135deg,#0ea5e9,#2563eb)}
+.gs-chip-2{background:linear-gradient(135deg,#10b981,#0d9488)}
+.gs-chip-3{background:linear-gradient(135deg,#8b5cf6,#d946ef)}
+.gs-chip-4{background:linear-gradient(135deg,#f59e0b,#ea580c)}
+
+/* ---------- Kartu mockup ruang kerja: putih kaca + garis pelangi tebal ---------- */
+.gs-mock-wrap{position:relative}
+.gs-mock-wrap::before{content:"";position:absolute;width:190px;height:190px;right:-46px;top:-52px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(34,211,238,.55),rgba(34,211,238,.1) 60%,transparent);filter:blur(14px);z-index:0}
+.gs-mock-wrap::after{content:"";position:absolute;width:230px;height:230px;left:-56px;bottom:-64px;border-radius:50%;background:radial-gradient(circle at 60% 40%,rgba(217,70,239,.5),rgba(217,70,239,.1) 62%,transparent);filter:blur(16px);z-index:0}
+.gs-mock{position:relative;z-index:1;background:linear-gradient(90deg,#06b6d4,#6366f1,#d946ef,#f59e0b) top/100% 8px no-repeat,linear-gradient(150deg,#ffffff,#f6f9ff);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:2px solid #fff;border-radius:30px;box-shadow:0 30px 70px -26px rgba(79,70,229,.5),-12px -12px 30px rgba(255,255,255,.75);padding:30px 24px 24px;animation:gsFloat 7s ease-in-out infinite}
+@keyframes gsFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.gs-mock-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:15px;border-bottom:2px dashed rgba(99,102,241,.3)}
+.gs-mock-top .t{font-size:12px;color:var(--gcr-muted);font-weight:600}
+.gs-mock-top .n{font-size:18px;font-weight:800;color:var(--gcr-ink);letter-spacing:-.2px}
+.gs-pill{flex:none;font-size:11.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#10b981,#0d9488);border:2px solid #fff;padding:6px 12px;border-radius:999px;box-shadow:0 8px 18px rgba(16,185,129,.4)}
+/* Ubin ruang kerja: gradasi SATUR penuh warna dengan teks putih */
+.gs-tiles{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:17px}
+.gs-tile{border-radius:20px;padding:16px;border:2px solid #fff;color:#fff;box-shadow:0 18px 36px -12px rgba(30,27,75,.4),inset 1px 1px 0 rgba(255,255,255,.35);transition:box-shadow .22s,transform .22s,filter .22s;position:relative;overflow:hidden}
+.gs-tiles .gs-tile:nth-child(1){background:linear-gradient(150deg,#38bdf8,#2563eb)}
+.gs-tiles .gs-tile:nth-child(2){background:linear-gradient(150deg,#34d399,#059669)}
+.gs-tiles .gs-tile:nth-child(3){background:linear-gradient(150deg,#a78bfa,#d946ef)}
+.gs-tiles .gs-tile:nth-child(4){background:linear-gradient(150deg,#fbbf24,#f97316)}
+.gs-tile:hover{transform:translateY(-3px) scale(1.015);filter:brightness(1.06);box-shadow:0 26px 50px -14px rgba(30,27,75,.5),inset 1px 1px 0 rgba(255,255,255,.4)}
+.gs-ico{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px;background:rgba(255,255,255,.25);border:1.5px solid rgba(255,255,255,.5);box-shadow:inset 1px 1px 0 rgba(255,255,255,.4)}
+.gs-tile b{display:block;margin-top:11px;font-size:14.5px;font-weight:800;color:#fff}
+.gs-tile p{margin:5px 0 0;font-size:12px;line-height:1.55;color:rgba(255,255,255,.85)}
+.gs-mock-note{margin-top:17px;border-radius:15px;background:linear-gradient(135deg,#6366f1,#d946ef);border:2px solid #fff;padding:13px 15px;font-size:12.5px;line-height:1.5;color:#fff;font-weight:700;box-shadow:0 14px 30px -10px rgba(124,58,237,.5),inset 1px 1px 0 rgba(255,255,255,.3)}
+
+/* ---------- Pita keunggulan: 3 kartu gradasi satur, teks putih ---------- */
+.gs-band{max-width:1150px;width:100%;margin:0 auto;padding:24px 20px 66px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.gs-prop{border-radius:24px;padding:22px;border:2.5px solid #fff;color:#fff;box-shadow:0 26px 54px -22px rgba(30,27,75,.45),inset 1px 1px 0 rgba(255,255,255,.3);transition:transform .2s,box-shadow .2s,filter .2s}
+.gs-band .gs-prop:nth-child(1){background:linear-gradient(150deg,#0ea5e9,#4f46e5)}
+.gs-band .gs-prop:nth-child(2){background:linear-gradient(150deg,#34d399,#0d9488)}
+.gs-band .gs-prop:nth-child(3){background:linear-gradient(150deg,#e879f9,#8b5cf6)}
+.gs-prop:hover{transform:translateY(-4px);filter:brightness(1.06);box-shadow:0 32px 64px -22px rgba(30,27,75,.55),inset 1px 1px 0 rgba(255,255,255,.35)}
+.gs-prop .e{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;background:rgba(255,255,255,.22);border:1.5px solid rgba(255,255,255,.55);box-shadow:inset 1px 1px 0 rgba(255,255,255,.4)}
+.gs-prop b{display:block;margin-top:13px;font-size:15px;font-weight:800;color:#fff}
+.gs-prop p{margin:5px 0 0;font-size:12.8px;line-height:1.6;color:rgba(255,255,255,.88)}
+
+/* ---------- Footer: gradasi pelangi penuh, teks putih ---------- */
+.gs-foot{margin-top:auto;border-top:0;background:linear-gradient(90deg,#06b6d4,#6366f1,#d946ef,#f59e0b);padding:26px 20px;text-align:center;color:#fff;font-size:13.5px;box-shadow:0 -18px 40px -22px rgba(30,27,75,.5)}
+.gs-foot p{margin:0}
+.gs-foot .gs-flinks{margin-top:7px}
+.gs-foot a{color:#fff;font-weight:800;text-decoration:underline;text-underline-offset:3px;text-shadow:0 1px 2px rgba(30,27,75,.3)}
+.gs-foot a:hover{color:#fff7e0}
+
+/* ---------- Responsif ---------- */
+@media (max-width:980px){
+  .gs-hero{grid-template-columns:1fr;gap:38px;padding-top:44px}
+  .gs-mock-wrap{max-width:540px;margin:0 auto;width:100%}
+  .gs-mock-wrap::before,.gs-mock-wrap::after{display:none}
+  .gs-band{grid-template-columns:1fr;max-width:540px}
+}
+@media (max-width:640px){
+  .gs-navlinks .gs-hide-sm{display:none}
+  .gs-logo small{display:none}
+  .gs-logo{min-width:0;flex:1 1 auto}
+  .gs-logo b{font-size:14px;white-space:nowrap}
+  .gs-logo-mark{width:40px;height:40px;border-radius:13px}
+  .gs-btn{padding:9px 12px;font-size:13px}
+  .gs-hero{padding:36px 18px 26px}
+  .gs-hero h1{letter-spacing:-.6px}
+  .gs-tiles{grid-template-columns:1fr 1fr;gap:10px}
+  .gs-band{padding:16px 18px 48px}
+  .gs-cta-main,.gs-cta-alt{width:100%}
+  .gs-bg-rings{width:340px;height:340px;right:-110px;top:90px}
+  .gs-bg-ico{width:54px!important;height:54px!important}
+  .gs-bg-ico.gs-chip{width:58px!important;height:58px!important}
+  .gs-bg-ico:not(.gs-chip){opacity:.45}
+  .m-hide{display:none!important}
+}
+
+/* ---------- v-2026.12 RESPONSIF UNIVERSAL: area aman notch/Dynamic Island (iPhone),
+   home indicator, dan layar Android sempit (Redmi/Oppo/Vivo/Infinix 320-360px) ---------- */
+.gs-nav-in,.gs-hero,.gs-band{padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.gs-foot{padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+#gsGestureBtn{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#authScreen{min-height:100vh;min-height:100dvh;padding-left:max(22px,env(safe-area-inset-left,0px));padding-right:max(22px,env(safe-area-inset-right,0px));padding-bottom:calc(22px + env(safe-area-inset-bottom,0px))}
+@media (max-width:360px){
+  .gs-btn{padding:8px 11px;font-size:12.5px}
+  .gs-logo{gap:9px;min-width:0}
+  .gs-logo b{font-size:13px;white-space:nowrap}
+  .gs-logo small{display:none}
+  .gs-logo-mark{width:38px;height:38px;border-radius:12px}
+  .gs-nav-in{gap:8px;padding:11px 14px}
+  .gs-navlinks{gap:5px}
+  .gs-navlinks a{padding:7px 9px;font-size:12.5px}
+  .gs-tiles{gap:8px}
+  .gs-tile{padding:13px}
+  .gs-prop{padding:17px;border-radius:20px}
+  .gs-hero h1{font-size:clamp(27px,8.6vw,34px)}
+  .gs-hero .gs-lead{font-size:15.5px}
+  .gs-chips{gap:8px}
+  .gs-chip{padding:7px 11px;font-size:11.5px}
+  #authScreen>div:first-child{padding:24px;border-radius:24px}
+  #authScreen img{width:78px;height:78px}
+}
+/* Sangat sempit (≤340px: Galaxy Fold cover, iPhone SE 1) — teks logo menyesuaikan diri */
+@media (max-width:340px){
+  .gs-logo b{font-size:11.5px;letter-spacing:-.2px}
+  .gs-logo-mark{width:34px;height:34px}
+  .gs-btn{padding:7px 10px;font-size:12px}
+}
+/* iPhone landscape pendek & Android lipat setengah terbuka */
+@media (max-height:480px) and (orientation:landscape){
+  #authScreen{padding:14px}
+  #authScreen>div:first-child{padding:20px;border-radius:22px}
+  #authScreen img{width:62px;height:62px;margin-bottom:10px}
+  .gs-hero{padding-top:26px;gap:24px}
+}
+
+/* ---------- Hormati preferensi gerak minimal ---------- */
+@media (prefers-reduced-motion:reduce){
+  .gs-mock,.gs-badge .gs-dot,.gs-bg-rings i,.gs-bg-ico{animation:none}
+  .fade-in{animation:none}
+}
+
+/* ============================================================
+   FALLBACK LAYAR MASUK (tampil instan, gaya CERIA terang penuh
+   warna — selaras dengan blok "CERIA GLASS LOGIN" di style.css)
+   ============================================================ */
+#authScreen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px;background:radial-gradient(ellipse 58% 42% at 10% 6%,rgba(14,165,233,.4),transparent 58%),radial-gradient(ellipse 50% 38% at 90% 10%,rgba(217,70,239,.34),transparent 58%),radial-gradient(ellipse 52% 40% at 84% 86%,rgba(251,146,60,.32),transparent 60%),radial-gradient(ellipse 52% 40% at 6% 80%,rgba(59,130,246,.32),transparent 58%),linear-gradient(150deg,#c7e5ff 0%,#c4f1ff 22%,#dcccff 45%,#ffd6f5 68%,#ffe9c2 88%,#fff6d8 100%);color:#1b2350}
+#authScreen>div:first-child{background:linear-gradient(90deg,#06b6d4,#6366f1,#d946ef,#f59e0b) top/100% 6px no-repeat,linear-gradient(150deg,#ffffff,#f6f9ff);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1.5px solid #fff;border-radius:30px;box-shadow:0 40px 90px -30px rgba(79,70,229,.5),-16px -16px 36px rgba(255,255,255,.9);padding:34px 32px 32px;width:100%;max-width:448px}
+#authScreen img{width:96px;height:96px;padding:7px;border-radius:25px;object-fit:cover;display:block;margin:0 auto 16px;background:linear-gradient(135deg,#06b6d4,#6366f1,#d946ef);border:2px solid #fff;box-shadow:0 14px 30px rgba(99,102,241,.4)}
+#authScreen form input{width:100%;padding:12px 18px;border:1.5px solid rgba(99,102,241,.2);border-radius:15px;background:#f0f4fc;color:#18234d;font:inherit;outline:none;box-shadow:inset 4px 4px 9px rgba(148,163,184,.22),inset -4px -4px 9px #fff}
+#authScreen form input::placeholder{color:#93a0c4}
+#authScreen form input:focus{border-color:rgba(6,182,212,.65);box-shadow:inset 4px 4px 8px rgba(148,163,184,.2),inset -3px -3px 7px #fff,0 0 0 4px rgba(6,182,212,.18)}
+#authScreen form button[type=submit]{width:100%;border:2px solid #fff;border-radius:15px;padding:13px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#06b6d4 0%,#6366f1 52%,#d946ef 118%);box-shadow:0 16px 36px -10px rgba(99,102,241,.6),0 8px 18px rgba(217,70,239,.25),inset 1px 1px 0 rgba(255,255,255,.45)}
+#authScreen form#registerForm button[type=submit]{background:linear-gradient(135deg,#34d399 0%,#0d9488 110%);box-shadow:0 16px 36px -10px rgba(16,185,129,.55),inset 1px 1px 0 rgba(255,255,255,.4)}
+
+/* ============ v-2027 PERAN AKUN (login & daftar) + LUPA KATA SANDI — CERIA ============ */
+.gs-roles{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.gs-role{border:1.5px solid rgba(99,102,241,.22);border-radius:14px;background:#fff;padding:10px 6px 9px;cursor:pointer;font:inherit;text-align:center;transition:all .16s;display:flex;flex-direction:column;align-items:center;gap:5px;box-shadow:0 8px 18px rgba(79,70,229,.14),inset 1px 1px 0 #fff}
+.gs-role:hover{border-color:rgba(6,182,212,.6);transform:translateY(-1px)}
+.gs-role .gs-role-ic{font-size:22px;line-height:1}
+.gs-role b{display:block;font-size:12.5px;font-weight:800;color:#2a3757}
+.gs-role small{display:block;font-size:9.5px;color:#7a87ab;line-height:1.3;margin-top:1px}
+.gs-role.on{border-color:rgba(99,102,241,.65);background:linear-gradient(145deg,rgba(34,211,238,.18),rgba(99,102,241,.2));box-shadow:inset 1px 1px 0 #fff,0 0 0 3px rgba(99,102,241,.18),0 12px 26px rgba(79,70,229,.26)}
+.gs-role.on b{color:#4338ca}
+#authScreen .gs-forgot{display:block;text-align:right;font-size:12.5px;font-weight:800;color:#4338ca;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;margin-top:-6px}
+#authScreen .gs-forgot:hover{color:#c026d3}
+@keyframes gsShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+.gs-shake{animation:gsShake .5s ease}
+.gs-auth-msg{border-radius:13px;padding:11px 13px;font-size:12.5px;line-height:1.6;display:none}
+.gs-auth-msg.ok{display:block;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.gs-auth-msg.err{display:block;background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.gs-auth-title{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:18px;font-weight:900;color:#18234d}
+.gs-auth-title .gs-at-ic{width:42px;height:42px;flex:none;border-radius:13px;background:linear-gradient(135deg,#06b6d4,#6366f1,#d946ef);border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 10px 22px rgba(99,102,241,.4)}
+.gs-auth-sub{margin:0 0 18px;font-size:12.5px;line-height:1.65;color:#46537a}
+@media(max-width:360px){.gs-role b{font-size:11.5px}.gs-role small{font-size:8.5px}}
+</style>
+<!-- ==================== KILAT v1: PEMBUNUH SPLASH — halaman depan tidak boleh tertutup layar "memuat" ==================== -->
+<script>
+(function(){"use strict";
+  function killSplash(){
+    try{
+      var cached=null;
+      try{cached=JSON.parse(localStorage.getItem('gs_currentUser')||'null');}catch(eC){cached=null;}
+      if(cached&&cached.id)return; /* pengguna tercatat: jalur boot lama tetap berjalan */
+      var home=document.getElementById('publicHome');
+      if(!home||home.classList.contains('hidden'))return; /* selain beranda: biarkan perilaku lama */
+      var sp=document.getElementById('__gs_boot');
+      if(!sp)return;
+      sp.remove();
+      var kids=document.documentElement.children,k;
+      for(k=kids.length-1;k>=0;k--){
+        var el=kids[k];
+        if(el&&el.tagName==='STYLE'&&el.textContent&&el.textContent.indexOf('#__gs_boot')>-1)el.remove();
+      }
+    }catch(e){}
+  }
+  try{
+    var mo=new MutationObserver(function(muts){
+      for(var i=0;i<muts.length;i++){
+        var add=muts[i].addedNodes;
+        for(var j=0;j<add.length;j++){
+          var n=add[j];
+          if(n&&n.nodeType===1&&(n.id==='__gs_boot'||(n.tagName==='STYLE'&&n.textContent&&n.textContent.indexOf('#__gs_boot')>-1))){killSplash();return;}
+        }
+      }
+    });
+    mo.observe(document.documentElement,{childList:true});
+  }catch(e){}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',killSplash);
+  else killSplash();
+})();
+</script>
+<!-- ==================== AKHIR PEMBUNUH SPLASH ==================== -->
+<!-- ==================== SAFE STORAGE: cegah "Terjadi kesalahan: ... exceeded the quota" saat kuota localStorage di HP penuh / mode privat ==================== -->
+<script>
+(function(){
+  "use strict";
+  var LS=null;
+  try{ LS=window.localStorage; }catch(e){ LS=null; }
+  if(!LS){
+    /* localStorage tak bisa diakses sama sekali (browser sangat lama / privat ketat):
+       pasang penyimpanan memori agar aplikasi tetap bisa dibuka (sesi hilang saat reload). */
+    try{
+      var mem={};
+      var shim={
+        getItem:function(k){ return Object.prototype.hasOwnProperty.call(mem,String(k))?mem[String(k)]:null; },
+        setItem:function(k,v){ mem[String(k)]=String(v); },
+        removeItem:function(k){ delete mem[String(k)]; },
+        clear:function(){ mem={}; },
+        key:function(i){ var ks=Object.keys(mem); return i>=0&&i<ks.length?ks[i]:null; },
+        get length(){ return Object.keys(mem).length; }
+      };
+      Object.defineProperty(window,'localStorage',{value:shim,configurable:true});
+      LS=shim;
+    }catch(e2){ return; }
+  }
+  var origSet=Storage.prototype.setItem, origGet=Storage.prototype.getItem, origDel=Storage.prototype.removeItem;
+  var _mem={}, _warnToast=false;
+
+  function isQuota(e){
+    if(!e) return false;
+    var n=String(e.name||''), m=String(e.message||'');
+    return e.code===22||e.code===1014||n==='QuotaExceededError'||n==='NS_ERROR_DOM_QUOTA_REACHED'||/quota/i.test(m);
+  }
+
+  /* Kosongkan ruang: buang cache besar yang bisa diunduh ulang dari server.
+     Data penting (sesi gs_currentUser, pengaturan guru, dokumen) TIDAK disentuh. */
+  function freeStorage(){
+    var freed=0, keys=[], i, k, v;
+    try{ for(i=0;i<LS.length;i++){ k=LS.key(i); if(k) keys.push(k); } }catch(e){ return 0; }
+    function drop(list){
+      list.forEach(function(key){
+        try{ v=origGet.call(LS,key)||''; freed+=v.length+key.length; origDel.call(LS,key); }catch(e){}
+      });
+    }
+    var kilat=keys.filter(function(x){return x.indexOf('gs_kilat_')===0;});
+    if(kilat.length){ drop(kilat); return freed; }
+    var refetch=['gsAIImageHistory_v1','gs_sibi_catalog_v1','gs_sc_slots'].filter(function(x){return keys.indexOf(x)>-1;});
+    if(refetch.length){ drop(refetch); return freed; }
+    drop(keys.filter(function(x){return x.indexOf('gsDigitalLogo_')===0;}));
+    return freed;
+  }
+
+  Storage.prototype.setItem=function(key,value){
+    key=String(key);
+    try{ return origSet.call(LS,key,String(value)); }
+    catch(e1){
+      if(!isQuota(e1)) throw e1;
+      try{ freeStorage(); }catch(eF){}
+      try{ return origSet.call(LS,key,String(value)); }
+      catch(e2){
+        if(!isQuota(e2)) throw e2;
+        /* Storage tetap penuh/dinonaktifkan (mis. mode privat): simpan di memori sesi ini saja */
+        _mem[key]=String(value);
+        window.__GS_STORAGE_FULL__=true;
+        console.warn('[SafeStorage] Kuota penyimpanan penuh — "'+key+'" hanya tersimpan di memori sesi ini.');
+        if(!_warnToast){ _warnToast=true;
+          try{ if(typeof showToast==='function') showToast('Penyimpanan perangkat penuh. Data offline mungkin tidak tersimpan — hapus data situs di pengaturan browser bila perlu.','warning'); }catch(eT){}
+        }
+        return undefined;
+      }
+    }
+  };
+  Storage.prototype.getItem=function(key){
+    key=String(key);
+    var v=null;
+    try{ v=origGet.call(LS,key); }catch(e){ v=null; }
+    if(v===null && Object.prototype.hasOwnProperty.call(_mem,key)) return _mem[key];
+    return v;
+  };
+  Storage.prototype.removeItem=function(key){
+    key=String(key);
+    delete _mem[key];
+    try{ return origDel.call(LS,key); }catch(e){ return undefined; }
+  };
+
+  /* Saat boot: bila pemakaian mepet kuota (>3,5MB dari ~5MB), buang cache Kilat
+     (snapshot tabel hingga ~1,2MB per tabel, diambil ulang otomatis dari server).
+     Selain itu hanya buang cache Kilat milik akun lain (bukan akun tersimpan ini). */
+  try{
+    var cu=null; try{ cu=JSON.parse(origGet.call(LS,'gs_currentUser')||'null'); }catch(eP){ cu=null; }
+    var myId=(cu&&cu.id)?String(cu.id):null;
+    var total=0, other=[], i, k, v;
+    for(i=LS.length-1;i>=0;i--){
+      k=LS.key(i); if(!k) continue;
+      try{ v=origGet.call(LS,k)||''; }catch(eG){ v=''; }
+      total+=v.length+k.length;
+      if(myId && k.indexOf('gs_kilat_')===0 && k.indexOf('gs_kilat_'+myId+'_')!==0) other.push(k);
+    }
+    if(total>3670016){
+      for(i=LS.length-1;i>=0;i--){ k=LS.key(i); if(k&&k.indexOf('gs_kilat_')===0){ try{ origDel.call(LS,k); }catch(e){} } }
+      console.info('[SafeStorage] Cache offline (Kilat) dibersihkan agar kuota lega.');
+    } else if(other.length){
+      other.forEach(function(x){ try{ origDel.call(LS,x); }catch(e){} });
+    }
+  }catch(e){}
+})();
+</script>
+</head><body class="bg-white transition-colors duration-300">
+<div id="publicHome">
+<div aria-hidden="true" class="gs-bg"><i class="gs-bg-hex"></i><i class="gs-bg-dots"></i><i class="gs-bg-rings"><i></i><i></i></i><svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="gi-cap" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.2V17c0 1.66 2.69 3 6 3s6-1.34 6-3v-4.8"/><path d="M22 10v6"/></symbol><symbol id="gi-book" viewBox="0 0 24 24"><path d="M2 3.5h6.2A3.8 3.8 0 0 1 12 7.3v13.2a3 3 0 0 0-3-3H2z"/><path d="M22 3.5h-6.2A3.8 3.8 0 0 0 12 7.3v13.2a3 3 0 0 1 3-3H22z"/></symbol><symbol id="gi-pencil" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.6 3.4a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol><symbol id="gi-laptop" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="1.8"/><path d="M2 19.5h20"/></symbol><symbol id="gi-board" viewBox="0 0 24 24"><path d="M2.5 3.5h19"/><path d="M4 3.5V14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3.5"/><path d="m8 21 4-5 4 5"/></symbol><symbol id="gi-atom" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.7"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(48 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-48 12 12)"/></symbol><symbol id="gi-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></symbol><symbol id="gi-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></symbol><symbol id="gi-bulb" viewBox="0 0 24 24"><path d="M9.5 18h5"/><path d="M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.9 10.55c.75.65 1.15 1.55 1.15 2.45h5.5c0-.9.4-1.8 1.15-2.45A6 6 0 0 0 12 3z"/></symbol><symbol id="gi-users" viewBox="0 0 24 24"><path d="M15.5 21v-1.8a3.7 3.7 0 0 0-3.7-3.7H6.2a3.7 3.7 0 0 0-3.7 3.7V21"/><circle cx="9" cy="7.5" r="3.6"/><path d="M21.5 21v-1.8a3.7 3.7 0 0 0-2.8-3.58"/><path d="M15.5 4.1a3.6 3.6 0 0 1 0 6.9"/></symbol><symbol id="gi-flask" viewBox="0 0 24 24"><path d="M9.5 2.5v5.6L4.3 18.4a2 2 0 0 0 1.8 3.1h11.8a2 2 0 0 0 1.8-3.1L14.5 8.1V2.5"/><path d="M7.8 2.5h8.4"/><path d="M6.7 14.5h10.6"/></symbol><symbol id="gi-award" viewBox="0 0 24 24"><circle cx="12" cy="8.8" r="5.3"/><path d="M8.6 13.2 7 22l5-2.9L17 22l-1.6-8.8"/></symbol></svg><i class="gs-bg-ico gs-chip" style="right:3.5%;top:4.5%;width:84px;height:84px;color:rgba(58,91,155,.55);--r:6deg;animation-delay:-1s"><svg><use href="#gi-cap"/></svg></i><i class="gs-bg-ico" style="left:3%;top:14%;width:50px;height:50px;color:rgba(58,91,155,.17);--r:-10deg;animation-delay:-3s"><svg><use href="#gi-book"/></svg></i><i class="gs-bg-ico m-hide" style="right:4.5%;top:24%;width:88px;height:88px;color:rgba(124,92,245,.17);--r:8deg;animation-delay:-5s"><svg><use href="#gi-atom"/></svg></i><i class="gs-bg-ico gs-chip" style="left:3.5%;top:31%;width:72px;height:72px;color:rgba(37,99,235,.5);--r:-6deg;animation-delay:-2s"><svg><use href="#gi-pencil"/></svg></i><i class="gs-bg-ico" style="right:3%;top:38%;width:52px;height:52px;color:rgba(14,165,233,.18);--r:12deg;animation-delay:-6s"><svg><use href="#gi-globe"/></svg></i><i class="gs-bg-ico gs-chip m-hide" style="left:4%;top:47%;width:76px;height:76px;color:rgba(58,91,155,.5);--r:5deg;animation-delay:-4s"><svg><use href="#gi-users"/></svg></i><i class="gs-bg-ico m-hide" style="right:4%;top:55%;width:80px;height:80px;color:rgba(16,163,127,.16);--r:-8deg;animation-delay:-7s"><svg><use href="#gi-flask"/></svg></i><i class="gs-bg-ico" style="left:3%;top:62%;width:48px;height:48px;color:rgba(124,92,245,.18);--r:10deg;animation-delay:-2.5s"><svg><use href="#gi-bulb"/></svg></i><i class="gs-bg-ico gs-chip m-hide" style="right:3.5%;top:69%;width:70px;height:70px;color:rgba(37,99,235,.5);--r:-5deg;animation-delay:-5.5s"><svg><use href="#gi-calc"/></svg></i><i class="gs-bg-ico" style="left:4.5%;top:76%;width:54px;height:54px;color:rgba(58,91,155,.16);--r:-12deg;animation-delay:-8s"><svg><use href="#gi-award"/></svg></i><i class="gs-bg-ico m-hide" style="right:3%;top:84%;width:72px;height:72px;color:rgba(14,165,233,.16);--r:9deg;animation-delay:-3.5s"><svg><use href="#gi-laptop"/></svg></i><i class="gs-bg-ico gs-chip" style="left:3%;top:90%;width:74px;height:74px;color:rgba(58,91,155,.5);--r:7deg;animation-delay:-6.5s"><svg><use href="#gi-board"/></svg></i><i class="gs-bg-ico m-hide" style="right:8%;top:96%;width:44px;height:44px;color:rgba(124,92,245,.17);--r:-9deg;animation-delay:-1.5s"><svg><use href="#gi-cap"/></svg></i></div>
+<header class="gs-nav"><div class="gs-nav-in">
+<a href="./" class="gs-logo"><span class="gs-logo-mark"><img alt="Logo GURU SMART AI PRO" src="assets/logo-guru-smart-ai.png"/></span><span><b>GURU SMART AI PRO</b><small>Asisten dan manajemen pendidikan</small></span></a>
+<nav class="gs-navlinks"><a href="./privacy.html" class="gs-hide-sm">Privasi</a><a href="./terms.html" class="gs-hide-sm">Ketentuan</a><a href="./" onclick="openPublicAuth('login');return false;" class="gs-btn gs-btn-ghost">Masuk</a><a href="./" onclick="openPublicAuth('register');return false;" class="gs-btn gs-btn-grad">Daftar</a></nav>
+</div></header>
+<main>
+<section class="gs-hero">
+<div>
+<span class="gs-badge"><span class="gs-dot"></span>Platform digital untuk pendidik Indonesia</span>
+<h1>Satu Platform <span class="gs-grad-text">Mendukung GURU</span> Bekerja Lebih Cerdas 😊 ✨</h1>
+<p class="gs-lead">GURU SMART AI PRO membantu guru dan sekolah mengelola administrasi pendidikan, menyiapkan perangkat pembelajaran, mengolah data, serta menyimpan dokumen dalam satu ruang kerja digital.</p>
+<div class="gs-ctas"><button type="button" onclick="openPublicAuth('login')" class="gs-cta-main">Masuk ke Aplikasi →</button><button type="button" onclick="openPublicAuth('register')" class="gs-cta-alt">Buat Akun</button><button type="button" onclick="if(window.gsOpenELearning){window.gsOpenELearning('siswa');}else{alert('Modul E-Learning sedang dimuat, coba lagi sebentar.');}" class="gs-cta-alt">E-Learning Siswa (NIS)</button></div>
+<p class="gs-note">Akses fitur dan data aplikasi memerlukan akun yang terautentikasi.</p>
+<div class="gs-chips">
+<span class="gs-chip gs-chip-1">⚡ <b>Kilat</b>&nbsp;tampil seketika</span>
+<span class="gs-chip gs-chip-2">🔒 <b>Aman</b>&nbsp;data terlindungi</span>
+<span class="gs-chip gs-chip-3">🤖 <b>AI</b>&nbsp;pendamping guru</span>
+<span class="gs-chip gs-chip-4">☁️ <b>Cloud</b>&nbsp;dokumen rapi</span>
+</div>
+</div>
+<div class="gs-mock-wrap">
+<div class="gs-mock">
+<div class="gs-mock-top"><div><p class="t">Ruang kerja digital</p><div class="n">GURU SMART AI PRO</div></div><span class="gs-pill">Untuk pendidikan</span></div>
+<div class="gs-tiles">
+<div class="gs-tile"><div class="gs-ico gs-ico-1">📚</div><b>Perangkat Ajar</b><p>CP, TP, ATP, modul ajar, dan perangkat pembelajaran.</p></div>
+<div class="gs-tile"><div class="gs-ico gs-ico-2">🏫</div><b>Manajemen Sekolah</b><p>Data guru, siswa, kelas, dan administrasi.</p></div>
+<div class="gs-tile"><div class="gs-ico gs-ico-3">🤖</div><b>Asisten AI Guru</b><p>Dukungan ide, materi, dan pekerjaan pembelajaran.</p></div>
+<div class="gs-tile"><div class="gs-ico gs-ico-4">☁️</div><b>Dokumen &amp; Backup</b><p>Pengelolaan dokumen dan integrasi penyimpanan.</p></div>
+</div>
+<div class="gs-mock-note">✨ Dirancang sebagai pendamping aktivitas guru dan pengelolaan sekolah.</div>
+</div>
+</div>
+</section>
+<section class="gs-band">
+<div class="gs-prop gs-prop-1"><div class="e">🔓</div><b>Mudah diakses</b><p>Beranda informasi dapat dibuka tanpa login.</p></div>
+<div class="gs-prop gs-prop-2"><div class="e">🛡️</div><b>Akses terlindungi</b><p>Fitur internal tetap memerlukan autentikasi pengguna.</p></div>
+<div class="gs-prop gs-prop-3"><div class="e">📖</div><b>Informasi transparan</b><p>Baca kebijakan privasi dan ketentuan penggunaan.</p></div>
+</section>
+</main>
+<footer class="gs-foot"><p>© 2026 GURU SMART AI PRO · Powered by @bayuprojectone</p><p class="gs-flinks"><a href="./privacy.html">Kebijakan Privasi</a><span> · </span><a href="./terms.html">Ketentuan Layanan</a></p></footer>
+</div>
+<script>function openPublicAuth(mode){var home=document.getElementById('publicHome'),auth=document.getElementById('authScreen');if(home)home.classList.add('hidden');if(auth)auth.classList.remove('hidden');if(typeof toggleAuth==='function')toggleAuth(mode==='register'?'register':'login');window.scrollTo(0,0);}</script>
+<div class="hidden min-h-[100dvh] flex flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700" id="authScreen">
+<div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8 w-full max-w-md fade-in">
+<div class="text-center mb-8">
+<img alt="GURU SMART" class="w-32 h-32 rounded-xl mx-auto mb-4 object-cover bg-slate-200" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe"/>
+<h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">GURU SMART</h1>
+<p class="text-slate-500 dark:text-slate-400 mt-2 text-sm">Sistem Manajemen Sekolah Berbasis Cloud</p>
+</div>
+<form class="space-y-4" id="loginForm">
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="loginEmail" required="" type="email"/></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password</label><div class="relative"><input class="w-full px-4 pr-12 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="loginPassword" required="" type="password"/><button aria-label="Tampilkan password" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-r-lg" onclick="var p=document.getElementById('loginPassword');var show=p.type==='password';p.type=show?'text':'password';this.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');" type="button"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+<button class="gs-forgot" id="gsForgotLink" onclick="toggleAuth('forgot')" type="button">Lupa Kata Sandi?</button>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Masuk Sebagai</label><div class="gs-roles" id="loginRoleCards"><button class="gs-role on" data-role="guru" type="button"><span class="gs-role-ic">👩‍🏫</span><b>Guru</b><small>Pengajar</small></button><button class="gs-role" data-role="siswa" type="button"><span class="gs-role-ic">🎓</span><b>Siswa</b><small>Peserta didik</small></button></div><input id="loginRole" type="hidden" value="guru"/></div>
+<button class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg" type="submit">Masuk</button>
+<p class="text-center text-sm text-slate-500 mt-4">Belum punya akun? <button class="text-blue-600 font-semibold hover:underline" onclick="toggleAuth('register')" type="button">Daftar di sini</button></p>
+</form>
+<form class="space-y-4 hidden" id="registerForm">
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lengkap</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="regName" required="" type="text"/></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="regEmail" required="" type="email"/></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password (Min 6 karakter)</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="regPassword" required="" type="password"/></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Daftar Sebagai</label><div class="gs-roles" id="regRoleCards"><button class="gs-role on" data-role="guru" type="button"><span class="gs-role-ic">👩‍🏫</span><b>Guru</b><small>Pengajar</small></button><button class="gs-role" data-role="siswa" type="button"><span class="gs-role-ic">🎓</span><b>Siswa</b><small>Peserta didik</small></button></div><input id="regRole" type="hidden" value="guru"/><div class="gs-auth-sub" style="margin:8px 0 0">Pilih peran sesuai status Anda di sekolah — menentukan menu &amp; panel yang tersedia.</div></div>
+<button class="w-full bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg" type="submit">Daftar Sekarang</button>
+<p class="text-center text-sm text-slate-500 mt-4">Sudah punya akun? <button class="text-blue-600 font-semibold hover:underline" onclick="toggleAuth('login')" type="button">Login di sini</button></p>
+</form>
+<form class="space-y-4 hidden" id="forgotForm">
+<h3 class="gs-auth-title"><span class="gs-at-ic">🔑</span>Lupa Kata Sandi?</h3>
+<p class="gs-auth-sub">Tenang, kami bantu! Masukkan email akun Anda — tautan untuk membuat kata sandi baru akan dikirim ke email tersebut.</p>
+<div class="gs-auth-msg" id="forgotMsg"></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email Akun</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="forgotEmail" required="" type="email"/></div>
+<button class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg" id="forgotBtn" type="submit">✉️ Kirim Tautan Pemulihan</button>
+<p class="text-center text-sm text-slate-500 mt-4">Ingat kata sandinya? <button class="text-blue-600 font-semibold hover:underline" onclick="toggleAuth('login')" type="button">Masuk di sini</button></p>
+</form>
+<form class="space-y-4 hidden" id="resetForm">
+<h3 class="gs-auth-title"><span class="gs-at-ic">🔐</span>Buat Kata Sandi Baru</h3>
+<p class="gs-auth-sub">Anda membuka tautan pemulihan — silakan buat kata sandi baru untuk akun Anda. Gunakan minimal 6 karakter.</p>
+<div class="gs-auth-msg" id="resetMsg"></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Kata Sandi Baru</label><div class="relative"><input class="w-full px-4 pr-12 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="resetPassword" minlength="6" required="" type="password"/><button aria-label="Tampilkan password" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-blue-600" onclick="var p=document.getElementById('resetPassword');p.type=p.type==='password'?'text':'password';" type="button"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+<div><label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Ulangi Kata Sandi Baru</label><input class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none" id="resetPassword2" minlength="6" required="" type="password"/></div>
+<button class="w-full bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg" id="resetBtn" type="submit">💾 Simpan Kata Sandi Baru</button>
+</form>
+</div>
+<p class="text-center text-xs text-white/70 mt-6">Powered by @bayuprojectone</p>
+</div>
+<script>
+/* ============ v-2027: PERAN AKUN + LUPA KATA SANDI (mandiri, jalan seketika) ============
+   1. Kartu peran (login & daftar) — pilihan tersimpan ke input tersembunyi
+      (#loginRole / #regRole) yang dibaca handler app.js.
+   2. Lupa kata sandi — kirim tautan pemulihan via Supabase (resetPasswordForEmail).
+   3. Kata sandi baru — tampil otomatis saat pengguna membuka tautan pemulihan
+      (event PASSWORD_RECOVERY), lalu disimpan via updateUser. */
+(function () {
+  "use strict";
+
+  /* ---------- 1. Kartu peran ---------- */
+  function wireRoleCards(cardsId, inputId) {
+    var box = document.getElementById(cardsId);
+    if (!box) return;
+    var input = document.getElementById(inputId);
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".gs-role") : null;
+      if (!b) return;
+      var role = String(b.getAttribute("data-role") || "guru");
+      if (["guru", "siswa"].indexOf(role) < 0) role = "guru";
+      [].slice.call(box.querySelectorAll(".gs-role")).forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      if (input) input.value = role;
+    });
+  }
+
+  /* ---------- 2. Lupa kata sandi ---------- */
+  function formMsg(id, text, type) {
+    var m = document.getElementById(id);
+    if (!m) return;
+    if (!text) { m.className = "gs-auth-msg"; m.textContent = ""; return; }
+    m.className = "gs-auth-msg " + (type || "ok");
+    m.textContent = text;
+  }
+  function waitSb(cb) {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      if (window.sb && window.sb.auth) { clearInterval(t); cb(window.sb); }
+      else if (tries > 100) { clearInterval(t); cb(null); }
+    }, 100);
+  }
+
+  function wireForgot() {
+    var f = document.getElementById("forgotForm");
+    if (!f) return;
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = document.getElementById("forgotBtn");
+      var email = (document.getElementById("forgotEmail").value || "").trim();
+      if (!email) return;
+      formMsg("forgotMsg", "");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Mengirim…"; }
+      waitSb(function (sb) {
+        if (!sb) {
+          formMsg("forgotMsg", "Layanan login belum siap. Muat ulang halaman lalu coba lagi.", "err");
+          if (btn) { btn.disabled = false; btn.textContent = "✉️ Kirim Tautan Pemulihan"; }
+          return;
+        }
+        var redirect = location.origin + location.pathname;
+        sb.auth.resetPasswordForEmail(email, { redirectTo: redirect }).then(function (r) {
+          if (btn) { btn.disabled = false; btn.textContent = "✉️ Kirim Tautan Pemulihan"; }
+          if (r && r.error) {
+            formMsg("forgotMsg", "Gagal mengirim: " + (r.error.message || "coba lagi sebentar.") + " Periksa kembali alamat email Anda.", "err");
+            return;
+          }
+          formMsg("forgotMsg", "✅ Tautan pemulihan sudah dikirim ke " + email + ". Buka email Anda (cek folder Spam bila tidak ada) lalu ketuk tautan di dalamnya untuk membuat kata sandi baru.");
+        }).catch(function (err) {
+          if (btn) { btn.disabled = false; btn.textContent = "✉️ Kirim Tautan Pemulihan"; }
+          formMsg("forgotMsg", "Gagal mengirim: " + ((err && err.message) || "periksa koneksi internet Anda.") , "err");
+        });
+      });
+    });
+    /* Prakisi: email yang sudah diketik di form login ikut terbawa */
+    var fl = document.getElementById("gsForgotLink");
+    if (fl) fl.addEventListener("click", function () {
+      var le = document.getElementById("loginEmail");
+      var fe = document.getElementById("forgotEmail");
+      if (le && fe && le.value) fe.value = le.value;
+      formMsg("forgotMsg", "");
+    });
+  }
+
+  /* ---------- 3. Kata sandi baru (dari tautan pemulihan) ---------- */
+  function showResetForm() {
+    try {
+      var auth = document.getElementById("authScreen");
+      var home = document.getElementById("publicHome");
+      if (home) home.classList.add("hidden");
+      if (auth) auth.classList.remove("hidden");
+      if (typeof toggleAuth === "function") toggleAuth("reset");
+      window.scrollTo(0, 0);
+    } catch (e) {}
+  }
+  function wireReset() {
+    var f = document.getElementById("resetForm");
+    if (!f) return;
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = document.getElementById("resetBtn");
+      var p1 = document.getElementById("resetPassword").value || "";
+      var p2 = document.getElementById("resetPassword2").value || "";
+      formMsg("resetMsg", "");
+      if (p1.length < 6) { formMsg("resetMsg", "Kata sandi minimal 6 karakter.", "err"); return; }
+      if (p1 !== p2) { formMsg("resetMsg", "Kata sandi baru belum sama — ulangi kembali dengan sama persis.", "err"); return; }
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Menyimpan…"; }
+      waitSb(function (sb) {
+        if (!sb) {
+          formMsg("resetMsg", "Layanan login belum siap. Muat ulang halaman lalu coba lagi.", "err");
+          if (btn) { btn.disabled = false; btn.textContent = "💾 Simpan Kata Sandi Baru"; }
+          return;
+        }
+        sb.auth.updateUser({ password: p1 }).then(function (r) {
+          if (btn) { btn.disabled = false; btn.textContent = "💾 Simpan Kata Sandi Baru"; }
+          if (r && r.error) {
+            formMsg("resetMsg", "Gagal menyimpan: " + (r.error.message || "coba lagi."), "err");
+            return;
+          }
+          formMsg("resetMsg", "🎉 Kata sandi berhasil diganti! Anda akan dibawa ke aplikasi…");
+          setTimeout(function () { location.replace(location.origin + location.pathname); }, 1600);
+        }).catch(function (err) {
+          if (btn) { btn.disabled = false; btn.textContent = "💾 Simpan Kata Sandi Baru"; }
+          formMsg("resetMsg", "Gagal menyimpan: " + ((err && err.message) || "periksa koneksi internet Anda."), "err");
+        });
+      });
+    });
+  }
+
+  /* ---------- 4. Deteksi tautan pemulihan (PASSWORD_RECOVERY) ---------- */
+  function watchRecovery() {
+    waitSb(function (sb) {
+      if (!sb || !sb.auth || !sb.auth.onAuthStateChange) return;
+      try {
+        sb.auth.onAuthStateChange(function (event, session) {
+          if (event === "PASSWORD_RECOVERY" && session) {
+            try { localStorage.removeItem("gs_currentUser"); } catch (e) {}
+            showResetForm();
+          }
+        });
+      } catch (e) {}
+    });
+  }
+
+  function boot() {
+    wireRoleCards("loginRoleCards", "loginRole");
+    wireRoleCards("regRoleCards", "regRole");
+    wireForgot();
+    wireReset();
+    watchRecovery();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+<div class="hidden fixed inset-0 flex flex-col overflow-hidden bg-slate-100 dark:bg-slate-900" id="appScreen">
+<div class="flex flex-1 min-h-0 overflow-hidden">
+<aside class="fixed lg:relative z-40 w-64 h-full bg-gradient-to-b from-blue-800 to-indigo-900 dark:from-slate-800 dark:to-slate-900 border-r border-blue-700/50 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out text-white flex flex-col" id="sidebar">
+<div class="p-4 flex-none flex items-center justify-between border-b border-blue-700/50 dark:border-slate-700">
+<div class="flex items-center space-x-2">
+<img alt="Logo" class="w-10 h-10 rounded-lg object-cover bg-slate-200" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe"/>
+<div><h1 class="font-bold text-white text-lg leading-tight">GURU SMART</h1></div>
+</div>
+<button class="lg:hidden text-slate-300" onclick="toggleSidebar()"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<nav class="sidebar-nav flex-1 overflow-y-auto p-4 space-y-1 text-sm" id="navMenu"></nav>
+<div class="flex-none p-4 border-t border-blue-700/50 dark:border-slate-700 bg-gradient-to-r from-blue-900/50 to-indigo-900/50 dark:from-slate-900/50 dark:to-slate-800/50">
+<div class="flex items-center justify-center gap-2 mb-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"></span>
+<span class="text-[9px] uppercase tracking-widest text-blue-200 font-medium">Powered By</span>
+</div>
+<p class="text-center text-sm font-extrabold text-white tracking-wide">@Bayu_projectone</p>
+<p class="text-center text-[10px] text-blue-200/70 mt-1">© 2026 GURU SMART<br/>Sistem Manajemen Sekolah</p>
+</div>
+</aside>
+<div class="hidden fixed inset-0 bg-black/50 z-30" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+<main class="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-100 dark:bg-slate-900">
+<header class="h-16 flex-none bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-4 lg:px-6 shadow-sm">
+<div class="flex items-center space-x-4">
+<button class="lg:hidden text-slate-500" onclick="toggleSidebar()"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<h2 class="text-xl font-semibold text-slate-800 dark:text-white" id="pageTitle">Dashboard</h2>
+</div>
+<div class="flex items-center space-x-4">
+<button class="text-slate-500 hover:text-blue-600" onclick="toggleDarkMode()">
+<svg class="w-6 h-6 hidden" fill="none" id="iconSun" stroke="currentColor" viewbox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<svg class="w-6 h-6" fill="none" id="iconMoon" stroke="currentColor" viewbox="0 0 24 24"><path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+<div class="flex items-center space-x-2">
+<img alt="User" class="w-8 h-8 rounded-lg object-cover bg-white ring-2 ring-blue-500" id="userAvatar" onerror="imgFallback(this)" src="https://z-cdn-media.chatglm.cn/files/bb9b3808-a808-4cb9-a51f-6cf375d0361a.png?auth_key=1889879109-38d4dc3128aa43fa91a6f0b011598e63-0-adf9af249c6126e32ea0adcc7bd54bbe" style="background:#ffffff"/>
+<div class="hidden md:block">
+<p class="text-sm font-medium text-slate-800 dark:text-white" id="userName">Admin</p>
+<p class="text-xs text-slate-500 dark:text-slate-400 capitalize" id="userRole">Administrator</p>
+</div>
+<button class="text-red-500 hover:text-red-600" onclick="confirmLogout()" title="Keluar"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+</div>
+</header>
+<div class="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6 bg-slate-100 dark:bg-slate-900" id="content"></div>
+</main>
+</div>
+</div>
+<div class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" id="modalContainer">
+<div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+<div class="p-4 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-700">
+<h3 class="text-lg font-semibold text-slate-800 dark:text-white" id="modalTitle">Modal Title</h3>
+<button class="text-slate-500 hover:text-red-500 z-50" onclick="closeModal()"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="modal-scroll p-6 overflow-y-auto bg-white dark:bg-slate-800" id="modalContent"></div>
+</div>
+</div>
+<div aria-label="Notifikasi aplikasi" aria-live="polite" id="toastStack" role="region"></div>
+<div aria-live="polite" class="hidden fixed top-0 left-0 right-0 z-[100] px-4 py-3 text-sm font-semibold text-white shadow-lg" id="gsServiceStatus" role="status" style="background:#b91c1c"><div class="max-w-5xl mx-auto flex items-start gap-3"><span aria-hidden="true" id="gsServiceStatusIcon">⚠️</span><div class="flex-1"><div id="gsServiceStatusTitle">Gangguan layanan</div><div class="font-normal mt-1" id="gsServiceStatusMessage">Koneksi sedang diperiksa.</div><div class="font-normal text-xs mt-1 opacity-90" id="gsServiceStatusTime"></div></div><button class="shrink-0 rounded border border-white/60 px-3 py-1 hover:bg-white/10" onclick="gsCheckServiceStatus(true)" type="button">Coba lagi</button></div></div>
+<div id="printArea"></div>
+
+
+
+
+
+<!-- Boot dipanggil oleh app.js (window.__gsFastBoot) -->
+
+<!-- ================= GURU SMART AI — GESTURE CONTROL (MediaPipe Hands) ================= -->
+
+<div id="gsGestureBtn" title="Remot Jari — klik untuk menyalakan/mematikan">
+<svg fill="none" height="26" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="26"><path d="M18 11V6a2 2 0 0 0-4 0v5"></path><path d="M14 10V4a2 2 0 0 0-4 0v6"></path><path d="M10 10.5V6a2 2 0 0 0-4 0v8"></path><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path></svg>
+</div>
+<div id="gsGesturePanel">
+<div class="gs-ghead">
+<b>🖐️ Remot Jari</b>
+<span id="gsCamMini" title="Remot Jari tetap aktif">🖐️</span>
+<span aria-label="Status kamera" id="gsGestureCam" title="kamera belum aktif"></span><span id="gsCamLabel">Kamera mati</span>
+</div>
+<div class="gs-gvideo-wrap">
+<video id="gsGestureVideo" muted="" playsinline=""></video>
+<canvas id="gsGestureCanvas"></canvas>
+</div>
+<div id="gsGestureStatus">📷 Siap</div>
+<div class="gs-gbtns">
+<button aria-label="Jeda atau lanjutkan kamera" id="gsGesturePause" title="Jeda kamera" type="button">⏸️</button>
+<button id="gsGestureHide" title="Sembunyikan pratinjau kamera — deteksi tetap jalan" type="button">🙈</button>
+<button id="gsGestureHelp" title="Cara pakai &amp; pengaturan" type="button">📖</button>
+<button aria-label="DARURAT: Matikan semua kontrol dan kamera" id="gsGestureStop" title="DARURAT: Matikan semua kontrol dan kamera" type="button"><svg aria-hidden="true" fill="none" height="17" stroke="currentColor" stroke-linecap="round" stroke-width="2.6" viewbox="0 0 24 24" width="17"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" x2="12" y1="2" y2="11"></line></svg></button>
+</div>
+</div>
+<div id="gsHoverBox"></div>
+<div class="gs-gcursor" id="gsGestureCursor">
+<svg class="gs-dwell-svg" viewbox="0 0 40 40"><circle class="gs-dwell-bg" cx="20" cy="20" r="18"></circle><circle cx="20" cy="20" id="gsDwellArc" r="18"></circle></svg>
+</div>
+<div id="gsGestureGuide">
+<div class="gs-guide-card">
+<h2>🖐️ Remot Jari — Panduan Cepat</h2>
+<p class="gs-sub">Kendalikan aplikasi cukup dengan tangan di depan kamera. Gampang banget — ikuti 4 gerakan ini:</p>
+<div class="gs-guide-grid">
+<div class="gs-guide-item"><div class="gi-emoji">☝️</div><div class="gi-title">Tunjuk</div><div class="gi-desc">Gerakkan telunjuk untuk mengarahkan kursor ke tombol</div></div>
+<div class="gs-guide-item"><div class="gi-emoji">⏱️</div><div class="gi-title">Klik Otomatis</div><div class="gi-desc">Tahan telunjuk diam di atas tombol ±1 detik — klik terjadi sendiri</div></div>
+<div class="gs-guide-item"><div class="gi-emoji">✊</div><div class="gi-title">Klik Cepat</div><div class="gi-desc">Kepal tangan untuk klik langsung di titik yang terkunci</div></div>
+<div class="gs-guide-item"><div class="gi-emoji">🖐️</div><div class="gi-title">Scroll</div><div class="gi-desc">Buka 3–5 jari lalu seret naik/turun — halaman &amp; pop-up ikut bergulir</div></div>
+</div>
+<div class="gs-guide-tip">✨ <b>Paling mudah:</b> tunjuk tombol yang mau ditekan, lalu tahan diam sebentar — tombol akan <b>disorot hijau</b> dan klik terjadi otomatis. Kembali ke menu utama: dua jari (✌️) tahan sebentar.<br/><br/>💡 Tips: pastikan pencahayaan cukup dan tangan terlihat jelas di kotak kamera. Unduhan pertama ±12 MB, sesudahnya instan.</div>
+<div class="gs-guide-set">
+<p class="gs-set-title">⚙️ Pengaturan</p>
+<div class="gs-gctrl-row">
+<span class="gs-gctrl-lbl">Mode Mudah</span>
+<div class="gs-gchip" id="gsDwellToggle">Klik Otomatis: AKTIF</div>
+</div>
+<div class="gs-gctrl" style="margin-top:6px">
+<div class="gs-gctrl-row">
+<span class="gs-gctrl-lbl">Sensitivitas</span>
+<div class="gs-gchip" data-amp="1.35">Lembut</div>
+<div class="gs-gchip" data-amp="1.6">Sedang</div>
+<div class="gs-gchip" data-amp="2">Cepat</div>
+</div>
+</div>
+<div style="margin-top:12px;border-top:1px solid #334155;padding-top:10px">
+<p class="gs-set-title">⚙️ Pengaturan Presisi</p>
+<div class="gs-cal-row"><label for="gsAmpRange">Sensitivitas</label><input id="gsAmpRange" max="2.2" min="1.2" step="0.05" type="range" value="1.6"/><output id="gsAmpOut">1,60×</output></div>
+<div class="gs-cal-row"><label for="gsSmoothRange">Kehalusan</label><input id="gsSmoothRange" max="45" min="8" step="1" type="range" value="22"/><output id="gsSmoothOut">22 ms</output></div>
+<div class="gs-cal-actions"><button id="gsTuneReset" type="button">Reset pengaturan</button><button id="gsDiagRefresh" type="button">Perbarui status</button></div>
+<div class="gs-cal-actions" style="margin-top:7px"><button id="gsAutoCalibrate" type="button">🎯 Kalibrasi otomatis</button><button aria-pressed="true" id="gsSafeClickToggle" type="button">🛡️ Klik aman: ON</button></div>
+<p class="gs-guide-tip" id="gsCalStatus" style="margin-top:6px">Kalibrasi otomatis merekam gerakan telunjuk selama 4 detik. Gerakkan telunjuk ke area kerja yang ingin dijangkau.</p>
+</div>
+<div style="margin-top:12px;border-top:1px solid #334155;padding-top:10px">
+<p class="gs-set-title">🩺 Diagnostik Kamera</p>
+<div id="gsDiagBox" style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
+<div class="gs-guide-item"><div class="gi-title">Kamera</div><div class="gi-desc" id="gsDiagCam">Belum aktif</div></div>
+<div class="gs-guide-item"><div class="gi-title">Deteksi tangan</div><div class="gi-desc" id="gsDiagHand">Menunggu</div></div>
+<div class="gs-guide-item"><div class="gi-title">FPS kursor</div><div class="gi-desc" id="gsDiagFps">—</div></div>
+<div class="gs-guide-item"><div class="gi-title">Inferensi AI</div><div class="gi-desc" id="gsDiagLatency">—</div></div>
+<div class="gs-guide-item" style="grid-column:1/-1"><div class="gi-title">Mesin &amp; kondisi</div><div class="gi-desc" id="gsDiagEngine">Siap diperiksa</div></div>
+</div>
+<p class="gs-guide-tip" id="gsDiagAdvice" style="margin-top:8px">Aktifkan Remot Jari untuk melihat kondisi kamera dan deteksi secara langsung.</p>
+</div>
+<div style="margin-top:12px;border-top:1px solid #334155;padding-top:10px">
+<p class="gs-set-title">🎯 Kalibrasi Area Layar</p>
+<div class="gs-cal-row"><label for="gsAreaXMin">Kiri</label><input id="gsAreaXMin" max="45" min="0" step="1" type="range" value="0"/><output id="gsAreaXMinOut">0%</output></div>
+<div class="gs-cal-row"><label for="gsAreaXMax">Kanan</label><input id="gsAreaXMax" max="100" min="55" step="1" type="range" value="100"/><output id="gsAreaXMaxOut">100%</output></div>
+<div class="gs-cal-row"><label for="gsAreaYMin">Atas</label><input id="gsAreaYMin" max="45" min="0" step="1" type="range" value="0"/><output id="gsAreaYMinOut">0%</output></div>
+<div class="gs-cal-row"><label for="gsAreaYMax">Bawah</label><input id="gsAreaYMax" max="100" min="55" step="1" type="range" value="100"/><output id="gsAreaYMaxOut">100%</output></div>
+<div class="gs-cal-actions"><button id="gsAreaReset" type="button">Layar penuh</button><button id="gsAreaApply" type="button">Terapkan area</button></div>
+</div>
+<div style="margin-top:12px;border-top:1px solid #334155;padding-top:10px">
+<p class="gs-set-title">⏱️ Waktu Klik Otomatis</p>
+<div class="gs-cal-row"><label for="gsDwellRange">Tahan</label><input id="gsDwellRange" max="2500" min="500" step="100" type="range" value="1100"/><output id="gsDwellOut">1,1 dtk</output></div>
+</div>
+</div>
+<button id="gsGuideClose" type="button">Mengerti, Mulai! 👍</button>
+</div>
+</div>
+
+
+
+<!-- KILAT v1: app.js DEFER — halaman depan tampil seketika tanpa menunggu 1,5MB script -->
+<script defer="" src="./app.js?v=gs20270104gradasi1"></script>
+<!-- Modul Google Drive (backup otomatis & manual per akun guru) — defer, setelah app.js -->
+<script defer="" src="./google-drive-client.js?v=guru-v42-drive-json-storage"></script>
+<!-- Modul Website Sekolah Otomatis (fitur tambahan terpisah) -->
+<script defer="" src="./school-site-template.js?v=gs20261228apblems1"></script>
+<script defer="" src="./website-sekolah.js?v=gs20261228apblems1"></script>
+<!-- Modul E-Learning / LMS (fitur aplikasi: panel guru + portal siswa NISN+tanggal lahir) -->
+<script defer="" src="./e-learning.js?v=gs20261231portalnis2"></script>
+<!-- Modul Pemberitahuan & Pengumuman (terpisah agar fitur lama tidak diubah) -->
+<script defer="" src="./announcements.js?v=gs20261115game1"></script>
+<!-- Modul Panel Identitas: unggah Logo Sekolah, Stempel & TTD (terpisah agar fitur lama tidak diubah) -->
+<script defer="" src="./school-assets.js?v=gs20261229identitas2"></script>
+<!-- Modul Buku Panduan (panduan lengkap semua panel — kontekstual mengikuti panel aktif) -->
+<script defer="" src="./guide-book.js?v=gs20270104gradasi1"></script>
+<!-- Modul Saran & Masukan (semua pengguna → pemilik aplikasi; admin punya kotak masuk) -->
+<script defer="" src="./feedback-panel.js?v=gs20270103akses1"></script></body>
+</html>
