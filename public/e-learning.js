@@ -2608,6 +2608,71 @@
     }
     gelPortalSplashDone(); /* portal siap — singkirkan splash pemuatan */
   }
+
+  /* v-elakses1: SISWA DARI MENU APLIKASI — masuk TANPA NIS.
+     Identitas NIS diambil otomatis: sesi e-learning lama, NIS yang dipakai di
+     Rapor Digital, atau RPC akun (get_siswa_rapor_digital → NIS milik akun).
+     Kode sekolah dicari server lewat /school-default (sekolah pemilik NIS).
+     Layar input NIS tetap dipakai hanya oleh portal murni dari tautan guru (WA). */
+  function siswaAppEntry(){
+    try{
+      var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');
+      if(s&&s.slug&&s.nisn){siswaSesi=s;siswaCerts=readCerts(s.slug,s.nisn);siswaLoadHome();gelPortalSplashDone();return;}
+    }catch(e){}
+    siswaAutoLogin();
+  }
+  function siswaAppNis(){
+    return new Promise(function(res){
+      var v='';
+      try{var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');if(s&&s.nisn)v=String(s.nisn);}catch(e){}
+      if(!v){try{v=String(localStorage.getItem('gs_siswa_nis_v1')||'');}catch(e){}}
+      v=String(v||'').replace(/\D/g,'');
+      if(v.length>=4)return res(v);
+      try{
+        var cu=window.currentUser||{};
+        if(!window.sb||!cu||!cu.id)return res('');
+        window.sb.rpc('get_siswa_rapor_digital',{p_nis:'',p_name:String(cu.name||'').trim(),p_email:String(cu.email||'').trim()}).then(function(r){
+          var out='';
+          try{
+            var p=r&&r.data;
+            if(p&&p.found&&p.student)out=String(p.student.nis||p.student.nisn||'').replace(/\D/g,'');
+          }catch(e2){}
+          res(out);
+        }).catch(function(){res('');});
+      }catch(e){res('');}
+    });
+  }
+  function siswaAutoLogin(){
+    var ov=ovInner();
+    ov.innerHTML='<div class="gel-shell"><div class="gel-empty" style="margin:0 auto;max-width:520px"><b>Menyiapkan E-Learning kamu\u2026</b><p>Menghubungkan akunmu dengan data sekolah.</p></div></div>';
+    siswaAppNis().then(function(nis){
+      if(!nis||nis.length<4){siswaAppGuide('nis');return;}
+      apiGet('/school-default?nisn='+encodeURIComponent(nis)).then(function(j){
+        if(!j||!j.ok||!j.slug){siswaAppGuide('sekolah');return;}
+        var slug=String(j.slug).toLowerCase();
+        return apiPost('/login',{slug:slug,nisn:nis,auto:'1'}).then(function(r2){
+          if(r2.__status>=400)fail(r2);
+          var stx=(r2.student||{});
+          siswaSesi={slug:slug,nisn:nis,dob:'',auto:true,name:String(stx.name||'Siswa'),className:String(stx.className||''),photo:fixStorageUrl(stx&&(stx.photo||stx.photo_url||stx.foto_siswa||stx.foto||stx.avatar_url||stx.image_url||stx.student_photo||stx.photo_path))||'',school:String(r2.school||''),logo:String(r2.logo||''),certProfile:r2.certProfile||{}};
+          try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
+          rememberSlug(slug);
+          siswaCerts=readCerts(slug,nis);
+          toast('Selamat datang, '+siswaSesi.name+'!','ok');
+          siswaLoadHome();
+        });
+      }).catch(function(err){siswaAppGuide('sekolah',err);});
+    });
+  }
+  function siswaAppGuide(kind,err){
+    var ov=ovInner();
+    var msg=(kind==='nis')
+      ?'E-Learning belum terhubung dengan akunmu karena <b>NIS kamu belum terdata guru</b>. Minta guru mendata NIS kamu di menu <b>Data Siswa</b>, lalu buka kembali menu ini.'
+      :'Belum ditemukan E-Learning sekolah yang aktif untuk akunmu. Minta guru mengaktifkan E-Learning (menu E-Learning \u2192 Pengaturan \u2192 AKTIF) dan menyinkronkan data siswa.';
+    if(err&&err.message)msg+='<br/><small style="opacity:.75">'+esc(String(err.message))+'</small>';
+    ov.innerHTML='<div class="gel-shell"><div class="gel-empty" style="margin:0 auto;max-width:560px"><b>E-Learning belum siap untuk akunmu</b><p>'+msg+'</p><div style="margin-top:12px"><button type="button" class="gel-btn pri" id="gelAppRetry">Coba Lagi</button></div></div></div>';
+    var b=$('gelAppRetry');if(b)b.addEventListener('click',function(){siswaAutoLogin();});
+  }
+
   /* Dari menu aplikasi: admin/guru -> panel kelola; siswa -> portal */
   window.renderELearning=function(){
     var role=(window.currentUser&&(window.currentUser.role||window.currentUser.user_metadata&&window.currentUser.user_metadata.role))||'guru';
@@ -2617,7 +2682,7 @@
          di panel konten (sidebar & header aplikasi tetap terlihat, seperti panel lain),
          BUKAN overlay layar penuh. Portal murni dari tautan guru (PORTAL_ONLY) tetap layar penuh. */
       PORTAL_EMBED=!PORTAL_ONLY;
-      openOverlay('siswa');return;
+      siswaAppEntry();return;
     }
     /* Tentukan akun yang login dulu, lalu render panel dengan data akun itu */
     waitForAppData().then(getAuth).then(function(a){
