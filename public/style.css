@@ -2113,3 +2113,32 @@ a,button,[role=button],label,summary,input,select,textarea{touch-action:manipula
 @media (max-width:1023px){
   #sidebar{position:fixed!important;top:0;left:0;bottom:0;height:100%!important}
 }
+
+/* ============================================================
+   v-2027.01 PERBAIKAN: TOMBOL KELUAR TIDAK TERLIHAT DI HP
+   ------------------------------------------------------------
+   Penyebab: wadah tombol header (Pengumuman/Panduan/Saran/tema/
+   avatar/keluar) memakai flex-wrap:wrap (CSS modul Pengumuman).
+   Di layar sempit tombol LIPAT ke baris kedua — padahal header
+   hanya setinggi 64px — sehingga tombol keluar terpotong dan
+   tidak tampak. Solusi: larang lipat (satu baris) + kecilkan
+   semua tombol secara bertahap agar selalu muat di layar HP.
+   ============================================================ */
+@media (max-width:640px){
+  #appScreen main header{padding-left:10px;padding-right:10px}
+  #appScreen main header>div:first-child{min-width:0}
+  #appScreen main header>div:first-child>*+*{margin-left:8px}
+  #appScreen main header .gs-ann-header-tools{flex-wrap:nowrap!important;gap:6px!important;flex-wrap:nowrap}
+  #appScreen main header #gsAnnFab{width:32px!important;min-width:32px!important;min-height:32px!important;height:32px!important;border-radius:10px!important}
+  #appScreen main header button[onclick*="toggleDarkMode"]{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0}
+  #appScreen main header button[onclick*="toggleDarkMode"] svg{width:19px;height:19px}
+  #appScreen main header #userAvatar{width:26px!important;height:26px!important}
+  #appScreen main header button[onclick*="confirmLogout"]{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;margin-left:2px}
+  #appScreen main header button[onclick*="confirmLogout"] svg{width:19px;height:19px}
+}
+@media (max-width:360px){
+  #appScreen main header .gs-ann-header-tools{gap:5px!important}
+  #appScreen main header #gsAnnFab{width:30px!important;min-width:30px!important;min-height:30px!important;height:30px!important}
+  #appScreen main header #userAvatar{width:24px!important;height:24px!important}
+  #appScreen main header h2{font-size:16px}
+}
