@@ -903,9 +903,34 @@
     return apiGet('/school-default'+(nisn?('?nisn='+encodeURIComponent(nisn)):'')).then(function(j){return (j&&j.ok&&j.slug)?String(j.slug).toLowerCase():'';}).catch(function(){return '';});
   }
   function siswaRenderLogin(presetSlug,err,forceAsk){
-    var ov=ovInner();
-    ov.innerHTML='<div class="gel-shell gel-login2"><div class="gel-splash"><div><div class="gel-splash-logo"><img alt="Logo" src="assets/logo-mark.png" onerror="this.style.display=\'none\'"/></div><b>Menyiapkan portal sekolah...</b><span>Kode sekolah dicari otomatis</span></div></div></div>';
-    resolveSchool(presetSlug,'',forceAsk).then(function(slug){siswaLoginPaint(slug||'',err);});
+    /* v-restore1: KEMBALI SEPERTI SEBELUMNYA — form NIS tampil SEKETIKA.
+       Tidak ada lagi splash "Menyiapkan portal sekolah" & tidak menunggu API
+       /school-default (sumber lag). Kode sekolah diambil dari sumber lokal:
+       tautan guru (presetSlug), sesi terakhir, atau riwayat perangkat; bila
+       tidak ada, kolom kode sekolah dimunculkan agar siswa mengisi sendiri. */
+    var slug='';
+    function okSlug(v){v=trim(v||'').toLowerCase();return /^[a-z0-9-]{3,60}$/.test(v)?v:'';}
+    if(!forceAsk){
+      slug=okSlug(presetSlug);
+      if(!slug){try{var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');if(s&&s.slug)slug=okSlug(s.slug);}catch(e){}}
+      if(!slug){try{slug=okSlug(localStorage.getItem(LS_SLUG)||'');}catch(e){}}
+      if(!slug)slug=okSlug(EL_SCHOOL_CODE);
+    }
+    siswaLoginPaint(slug||'',err);
+    /* v-restore1b: siswa baru tanpa kode lokal — /school-default dicari di
+       latar belakang (non-blocking) hanya untuk MENGISI kolom kode sekolah. */
+    try{
+      if(!slug&&!forceAsk){
+        apiGet('/school-default').then(function(j){
+          if(!j||!j.ok||!j.slug)return;
+          var inp=$('gelSlug');
+          if(inp&&!trim(inp.value||'')&&!trim(($('gelNisn')&&$('gelNisn').value)||'')){
+            inp.value=String(j.slug).toLowerCase();
+            try{inp.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}
+          }
+        }).catch(function(){});
+      }
+    }catch(e){}
   }
   function siswaLoginPaint(slugVal,err){
     var ov=ovInner();
@@ -2609,17 +2634,30 @@
     gelPortalSplashDone(); /* portal siap — singkirkan splash pemuatan */
   }
 
-  /* v-elakses1: SISWA DARI MENU APLIKASI — masuk TANPA NIS.
-     Identitas NIS diambil otomatis: sesi e-learning lama, NIS yang dipakai di
-     Rapor Digital, atau RPC akun (get_siswa_rapor_digital → NIS milik akun).
-     Kode sekolah dicari server lewat /school-default (sekolah pemilik NIS).
-     Layar input NIS tetap dipakai hanya oleh portal murni dari tautan guru (WA). */
+  /* v-restore2: SISWA DARI MENU APLIKASI — form NIS tampil LANGSUNG
+     seperti sebelumnya (tanpa spinner "Menyiapkan E-Learning", tanpa layar
+     error tanpa form). Deteksi NIS otomatis (sesi lama / NIS Rapor Digital /
+     RPC akun) tetap berjalan DI LATAR dan hanya MENGISI kolom NIS bila
+     ketemu — siswa tetap melihat & menekan tombol Masuk sendiri. */
   function siswaAppEntry(){
     try{
       var s=JSON.parse(localStorage.getItem(LS_SESI)||'null');
       if(s&&s.slug&&s.nisn){siswaSesi=s;siswaCerts=readCerts(s.slug,s.nisn);siswaLoadHome();gelPortalSplashDone();return;}
     }catch(e){}
-    siswaAutoLogin();
+    /* v-restore2: form NIS tampil LANGSUNG seperti sebelumnya. */
+    siswaRenderLogin('','');
+    /* deteksi NIS otomatis tetap jalan DI LATAR — bila ketemu, kolom NIS
+       terisi & kartu siswa muncul (tanpa memblokir form, tanpa jalan buntu) */
+    try{
+      siswaAppNis().then(function(nis){
+        if(!nis||nis.length<4)return;
+        var inp=$('gelNisn');
+        if(inp&&!trim(inp.value||'').replace(/\D/g,'')){
+          inp.value=nis;
+          try{inp.dispatchEvent(new Event('input',{bubbles:true}));}catch(e2){}
+        }
+      });
+    }catch(e){}
   }
   function siswaAppNis(){
     return new Promise(function(res){
@@ -2643,34 +2681,28 @@
     });
   }
   function siswaAutoLogin(){
-    var ov=ovInner();
-    ov.innerHTML='<div class="gel-shell"><div class="gel-empty" style="margin:0 auto;max-width:520px"><b>Menyiapkan E-Learning kamu\u2026</b><p>Menghubungkan akunmu dengan data sekolah.</p></div></div>';
-    siswaAppNis().then(function(nis){
-      if(!nis||nis.length<4){siswaAppGuide('nis');return;}
-      apiGet('/school-default?nisn='+encodeURIComponent(nis)).then(function(j){
-        if(!j||!j.ok||!j.slug){siswaAppGuide('sekolah');return;}
-        var slug=String(j.slug).toLowerCase();
-        return apiPost('/login',{slug:slug,nisn:nis,auto:'1'}).then(function(r2){
-          if(r2.__status>=400)fail(r2);
-          var stx=(r2.student||{});
-          siswaSesi={slug:slug,nisn:nis,dob:'',auto:true,name:String(stx.name||'Siswa'),className:String(stx.className||''),photo:fixStorageUrl(stx&&(stx.photo||stx.photo_url||stx.foto_siswa||stx.foto||stx.avatar_url||stx.image_url||stx.student_photo||stx.photo_path))||'',school:String(r2.school||''),logo:String(r2.logo||''),certProfile:r2.certProfile||{}};
-          try{localStorage.setItem(LS_SESI,JSON.stringify(siswaSesi));}catch(e){}
-          rememberSlug(slug);
-          siswaCerts=readCerts(slug,nis);
-          toast('Selamat datang, '+siswaSesi.name+'!','ok');
-          siswaLoadHome();
-        });
-      }).catch(function(err){siswaAppGuide('sekolah',err);});
-    });
+    /* v-restore2: jalur spinner+layar error dipensiunkan — menuju form NIS. */
+    siswaAppEntry();
   }
   function siswaAppGuide(kind,err){
-    var ov=ovInner();
+    /* v-restore2: BUKAN jalan buntu — form NIS tetap ditampilkan dengan
+       info singkat di atasnya, sehingga siswa tetap bisa masuk sendiri. */
     var msg=(kind==='nis')
-      ?'E-Learning belum terhubung dengan akunmu karena <b>NIS kamu belum terdata guru</b>. Minta guru mendata NIS kamu di menu <b>Data Siswa</b>, lalu buka kembali menu ini.'
-      :'Belum ditemukan E-Learning sekolah yang aktif untuk akunmu. Minta guru mengaktifkan E-Learning (menu E-Learning \u2192 Pengaturan \u2192 AKTIF) dan menyinkronkan data siswa.';
+      ?'E-Learning belum terhubung otomatis dengan akunmu. <b>Masukkan NIS kamu pada kolom di bawah</b> — bila NIS belum terdata guru, minta guru mendatakannya di menu <b>Data Siswa</b>.'
+      :'Belum ditemukan E-Learning sekolah yang aktif secara otomatis. <b>Isi kode sekolah & NIS kamu pada kolom di bawah</b>; bila sekolah belum aktif, minta guru mengaktifkan E-Learning (menu E-Learning \u2192 Pengaturan \u2192 AKTIF).';
     if(err&&err.message)msg+='<br/><small style="opacity:.75">'+esc(String(err.message))+'</small>';
-    ov.innerHTML='<div class="gel-shell"><div class="gel-empty" style="margin:0 auto;max-width:560px"><b>E-Learning belum siap untuk akunmu</b><p>'+msg+'</p><div style="margin-top:12px"><button type="button" class="gel-btn pri" id="gelAppRetry">Coba Lagi</button></div></div></div>';
-    var b=$('gelAppRetry');if(b)b.addEventListener('click',function(){siswaAutoLogin();});
+    siswaRenderLogin('','');
+    try{
+      var ov=$('gelInner');
+      if(ov){
+        var tip=document.createElement('div');
+        tip.className='gel-lookup-card err';
+        tip.style.cssText='max-width:560px;margin:0 auto 12px';
+        tip.innerHTML='<div class="gel-lookup-meta"><b>Info akun</b><span>'+msg+'</span></div>';
+        var shell=ov.querySelector('.gel-shell');
+        if(shell)ov.insertBefore(tip,shell);else ov.insertBefore(tip,ov.firstChild);
+      }
+    }catch(e){}
   }
 
   /* Dari menu aplikasi: admin/guru -> panel kelola; siswa -> portal */
