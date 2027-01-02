@@ -674,7 +674,62 @@ html.dark #publicHome .gs-note{color:var(--gcr-faint)!important}
       window.__gsRecoveryBoot = true;
       try { localStorage.removeItem("gs_currentUser"); } catch (eLC) {}
     }
+    /* v-2027 FIX-2A: tautan pemulihan KEDALUWARSA / sudah dipakai / tidak valid
+       dialihkan Supabase sebagai #error=... (bukan #access_token=...). Tanpa
+       pengenalan hash error ini, pengguna yang punya sesi login lama justru
+       dibawa LANGSUNG masuk aplikasi — tidak pernah melihat form kata sandi
+       baru. Hash error juga memicu mode pemulihan (blok masuk aplikasi). */
+    else if (/^#(error|error_code|error_description)/i.test(String(location.hash || ""))) {
+      window.__gsRecoveryBoot = true;
+      window.__gsRecoveryError = true;
+      try { localStorage.removeItem("gs_currentUser"); } catch (eLC2) {}
+    }
   } catch (eD) {}
+
+  /* v-2027 FIX-2B (hashchange): tautan pemulihan gaya implisit membawa token
+     di HASH (#access_token=...&type=recovery). Bila tautan itu diklik/ditempel
+     pada tab yang SEDANG membuka aplikasi, browser hanya mengganti hash —
+     halaman TIDAK dimuat ulang, tidak ada script yang berjalan lagi, dan
+     pengguna tetap berada di dalam aplikasi tanpa pernah melihat form
+     "Buat Kata Sandi Baru". Solusi: bila hash berubah menjadi pola
+     pemulihan/error saat halaman sudah berjalan, paksa muat ulang penuh
+     agar alur pemulihan normal dieksekusi dari awal. */
+  try {
+    window.addEventListener("hashchange", function () {
+      if (window.__gsRecoveryBoot) return; /* sudah dalam mode pemulihan */
+      var h = String(location.hash || "");
+      if (!h) return;
+      var recoveryHash = /^#(access_token|error|error_code|error_description|recover)/i.test(h) ||
+        /[&?#](type=recovery|type=recovery_password)/i.test(h);
+      if (!recoveryHash) return; /* hash lain (mis. #profil=) tidak disentuh */
+      try { localStorage.removeItem("gs_currentUser"); } catch (eHL) {}
+      location.reload(); /* muat ulang dgn hash yang sama → alur pemulihan penuh */
+    });
+  } catch (eHG) {}
+
+  /* v-2027 FIX-2C: pesan ramah untuk tautan pemulihan kedaluwarsa/tidak valid —
+     tampilkan form "Lupa Kata Sandi" + instruksi minta tautan baru, bukan
+     masuk aplikasi dengan senyap memakai sesi lama. */
+  function showRecoveryError() {
+    try {
+      var auth = document.getElementById("authScreen");
+      var home = document.getElementById("publicHome");
+      var app = document.getElementById("appScreen");
+      if (home) home.classList.add("hidden");
+      if (app) app.classList.add("hidden");
+      if (auth) auth.classList.remove("hidden");
+      window.__gsFastEntered = false;
+      ["loginForm", "registerForm", "resetForm"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
+      var fg = document.getElementById("forgotForm");
+      if (fg) fg.classList.remove("hidden");
+      formMsg("forgotMsg", "⚠️ Tautan pemulihan tidak valid atau sudah kedaluwarsa (berlaku sekali pakai dan waktunya terbatas). Masukkan email akun Anda di bawah, kirim tautan pemulihan BARU, lalu buka tautan dari email tersebut.", "err");
+      window.scrollTo(0, 0);
+    } catch (eS) {}
+  }
+  if (window.__gsRecoveryError) showRecoveryError();
 
   /* ---------- 1. Kartu peran ---------- */
   function wireRoleCards(cardsId, inputId) {
@@ -819,7 +874,10 @@ html.dark #publicHome .gs-note{color:var(--gcr-faint)!important}
              Selama tautan pemulihan terdeteksi di URL, event SIGNED_IN /
              INITIAL_SESSION sesi pemulihan juga diarahkan ke form kata sandi
              baru — dipanggil sekali saja. */
-          var recovery = event === "PASSWORD_RECOVERY" || (window.__gsRecoveryBoot && (event === "SIGNED_IN" || event === "INITIAL_SESSION"));
+          /* v-2027 FIX-2D: sesi LOGIN LAMA (bukan sesi pemulihan) jangan
+             menimpa pesan "tautan kedaluwarsa" dengan form kata sandi baru —
+             tautan yang error memang tidak boleh dipakai mengganti sandi. */
+          var recovery = !window.__gsRecoveryError && (event === "PASSWORD_RECOVERY" || (window.__gsRecoveryBoot && (event === "SIGNED_IN" || event === "INITIAL_SESSION")));
           if (recovery && session && !shown) {
             shown = true;
             try { localStorage.removeItem("gs_currentUser"); } catch (e) {}
